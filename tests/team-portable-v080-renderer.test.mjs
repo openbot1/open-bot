@@ -66,6 +66,54 @@ function evalJs(expression) {
   });
 }
 
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function captureTeamImportEvidence() {
+  if (process.env.SECONDARY_MODAL_EVIDENCE !== '1') return;
+  const revision = process.env.SECONDARY_MODAL_EVIDENCE_HEAD_SHA;
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'Team import evidence must identify the exact PR head');
+  const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'secondary-modals');
+  fs.mkdirSync(output, { recursive: true });
+  const screenshots = [];
+  const capture = async (width, height, mobile, filename) => {
+    await cdpCall('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    assert.ok(result.data, 'Chromium returned screenshot bytes');
+    fs.writeFileSync(path.join(output, filename), Buffer.from(result.data, 'base64'));
+    screenshots.push(filename);
+  };
+  try {
+    await cdpCall('Page.enable');
+    await capture(1440, 900, false, 'secondary-modal-team-import-desktop-1440x900.png');
+    await capture(390, 844, true, 'secondary-modal-team-import-mobile-390x844.png');
+  } finally {
+    await cdpCall('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+  const manifestPath = path.join(output, 'secondary-modal-evidence.json');
+  let manifest = { headSha: revision, runtime: 'real Electron / Chromium DevTools Protocol', component: 'Secondary modal flows', states: [] };
+  if (fs.existsSync(manifestPath)) manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  manifest.states.push({
+    state: 'TeamImportConflict',
+    screenshots,
+    viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+  });
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -127,9 +175,12 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'harness.html'));
 });
 `, 'utf8');
+  const productionStyles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TeamView v0.80 harness</title>
+<style>${productionStyles}</style>
 <div id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
@@ -210,9 +261,36 @@ test('renderer: export with an oversize skill names it with its size (v0.82)', {
 test('renderer: import with a conflict shows the modal and "only new" applies without overwrite', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountTeamPortable('import-conflict')`), true, 'mounting TeamView import-conflict');
   await waitFor(bodyHas('Xuất / nhập team'), 10_000, 'portable section to load');
-  await evalJs(`document.querySelector('[data-testid="team-import"]').click()`);
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="team-import"]'); button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()`), true, 'programmatic activation starts from the focused import opener');
   await waitFor(bodyHas('Đã có dữ liệu trùng'), 10_000, 'conflict modal to appear');
   assert.equal(await evalJs(bodyHas('Bot bot-a đã có')), true, 'conflict list names the existing bot');
+  await waitFor(`document.activeElement?.dataset.testid === 'team-import-cancel'`, 10_000, 'safe Cancel receives initial focus in conflict alertdialog');
+  await captureTeamImportEvidence();
+  assert.equal(await evalJs(`(() => {
+    const d = document.querySelector('[data-testid="team-import-conflict-dialog"]');
+    const describedBy = d?.getAttribute('aria-describedby');
+    return d?.getAttribute('role') === 'alertdialog' && d.getAttribute('aria-modal') === 'true' &&
+      d.getAttribute('aria-labelledby') === d.querySelector('h2')?.id &&
+      !!d.querySelector('[id="' + describedBy + '"]');
+  })()`), true, 'conflict choice has a named and described modal alertdialog');
+  assert.equal(await evalJs(`(() => {
+    const d = document.querySelector('[data-testid="team-import-conflict-dialog"]');
+    const a = [...d.querySelectorAll('button:not([disabled])')].filter((el) =>
+      el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'));
+    if (a.length < 2) return false;
+    a[a.length - 1].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    if (document.activeElement !== a[0]) return false;
+    a[0].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === a[a.length - 1];
+  })()`), true, 'forward and reverse Tab stay inside the dialog');
+  await evalJs(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[data-testid="team-import-conflict-dialog"]') && document.activeElement?.dataset.testid === 'team-import'`, 10_000, 'Escape restores the import opener');
+  assert.equal(await evalJs(`window.__applied.length`), 0, 'Escape never applies a conflicting import');
+  assert.equal(await evalJs(`(() => { const button = document.querySelector('[data-testid="team-import"]'); button.focus(); const focused = document.activeElement === button; button.click(); return focused; })()`), true, 'programmatic activation starts from the focused import opener');
+  await waitFor(`!!document.querySelector('[data-testid="team-import-conflict-dialog"]')`, 10_000, 'conflict dialog to reopen');
   await evalJs(`document.querySelector('[data-testid="team-import-keep"]').click()`);
   // The one bot already exists, so keep-existing adds 0 bots (it is
   // skipped) but still imports the automation and the skill.

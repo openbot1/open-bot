@@ -16,13 +16,14 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   DEFAULT_CLAIM_LEASE_MS,
   RECOMMENDED_MAX_TEAMMATES,
   TeamServiceV2,
+  TeamV2Store,
   acquireClaimLock,
   checkTeamSize,
   estimateTeamTokens,
@@ -190,6 +191,27 @@ test('service v2: teammate chết (hết lease, không heartbeat) → task reque
   // Reviewer claim lại được ngay.
   const reclaimed = svc.claimTask(task.id, reviewer.id, T0 + 2000);
   assert.ok(reclaimed.ok, reclaimed.error);
+});
+
+test('service v2: rejecting lead removal preserves the lead disk locks and session', () => {
+  const dir = tmpDir();
+  const svc = makeTeamV2(dir);
+  const lead = svc.lead;
+  const taskId = 'lead-owned-locked-task';
+  const lock = acquireClaimLock(dir, svc.snapshot.id, taskId, lead.id, lead.name, DEFAULT_CLAIM_LEASE_MS, T0);
+  assert.ok(lock.ok, lock.error);
+
+  const sessionPath = join(dir, 'teams-v2', svc.snapshot.id, 'sessions', `${lead.id}.json`);
+  const sessionBefore = readFileSync(sessionPath, 'utf8');
+  const removed = svc.removeTeammate(lead.id, T0 + 1);
+
+  assert.equal(removed.ok, false);
+  assert.match(removed.error, /Không xóa lead/);
+  assert.deepEqual(getClaimLock(dir, svc.snapshot.id, taskId), lock.value,
+    'a rejected lead removal must not release the lead disk lock');
+  assert.equal(svc.findTeammate(lead.id)?.role, 'lead');
+  assert.equal(readFileSync(sessionPath, 'utf8'), sessionBefore,
+    'a rejected lead removal must not alter the lead session');
 });
 
 test('service v2: spawn teammate tạo session riêng, remove đóng session', () => {
@@ -688,4 +710,203 @@ test('tools: team quá 5 teammate thì spawn chặn; requeue stale qua tool', as
   // Team không tồn tại → lỗi rõ ràng.
   const missing = await runTool(tools, 'teams_v2_cost', { teamId: 'team-khong-co' });
   assert.match(missing, /^Error: Không tìm thấy team/);
+});
+
+
+test('Team V2 load/save fail closed on corrupt base team or v2 state files', async () => {
+  {
+    const dir = tmpDir();
+    const service = makeTeamV2(dir);
+    const basePath = join(dir, 'agent-teams-v109.json');
+    const corruptJson = '{corrupt team store';
+    writeFileSync(basePath, corruptJson, 'utf8');
+
+    const loaded = TeamServiceV2.load(dir, service.snapshot.id);
+    assert.equal(loaded.service, null);
+    assert.match(loaded.loadError ?? '', /Agent Teams store could not load/);
+    assert.throws(() => service.save(), /Agent Teams store could not load/);
+    assert.equal(readFileSync(basePath, 'utf8'), corruptJson,
+      'V2 save must not replace the corrupt v1 team store');
+  }
+
+  {
+    const dir = tmpDir();
+    const service = makeTeamV2(dir);
+    const v2Path = new TeamV2Store(dir, service.snapshot.id).path;
+    const corruptJson = '{corrupt v2 state';
+    writeFileSync(v2Path, corruptJson, 'utf8');
+
+    const loaded = TeamServiceV2.load(dir, service.snapshot.id);
+    assert.equal(loaded.service, null);
+    assert.match(loaded.loadError ?? '', /File v2 JSON hỏng/);
+    assert.throws(() => service.save(), /File v2 JSON hỏng/);
+    assert.equal(readFileSync(v2Path, 'utf8'), corruptJson,
+      'V2 save must not replace the corrupt v2 state file');
+
+    const tools = createAgentTeamsV2Tools(() => dir);
+    const dashboard = await runTool(tools, 'teams_v2_dashboard', { teamId: service.snapshot.id });
+    assert.match(dashboard, /^Error: File v2 JSON hỏng/,
+      'V2 tools must surface corrupt state instead of displaying defaults');
+  }
+});
+
+
+test('Team V2 store rejects partial and malformed persisted state snapshots', () => {
+  const dir = tmpDir();
+  const service = makeTeamV2(dir);
+  const store = new TeamV2Store(dir, service.snapshot.id);
+  const valid = JSON.parse(readFileSync(store.path, 'utf8'));
+  const malformedStates = [
+    { ...valid, version: 1 },
+    { ...valid, teamId: 'another-team' },
+    { ...valid, config: { ...valid.config, allowOverRecommended: 'yes' } },
+    { ...valid, config: { recommendedMinTeammates: 3 } },
+    { ...valid, assignments: [null] },
+    { ...valid, reviewFeedback: [null] },
+    { ...valid, forks: [null] },
+    { ...valid, assignments: [
+      { taskId: 'duplicate', teammateId: 'mate-a', teammateName: 'A', assignedById: 'lead', assignedAt: 1 },
+      { taskId: 'duplicate', teammateId: 'mate-b', teammateName: 'B', assignedById: 'lead', assignedAt: 2 },
+    ] },
+  ];
+
+  for (const corrupted of malformedStates) {
+    writeFileSync(store.path, JSON.stringify(corrupted), 'utf8');
+    const loaded = store.load();
+    assert.deepEqual(loaded.state.assignments, []);
+    assert.ok(loaded.loadError, 'malformed v2 state must expose a load error');
+
+    const serviceLoad = TeamServiceV2.load(dir, service.snapshot.id);
+    assert.equal(serviceLoad.service, null);
+    assert.ok(serviceLoad.loadError);
+  }
+});
+
+test('Team V2 valid v1-to-v2 migration remains default only when state file is absent', () => {
+  const dir = tmpDir();
+  const service = makeTeamV2(dir);
+  const store = new TeamV2Store(dir, service.snapshot.id);
+  unlinkSync(store.path);
+
+  const loaded = store.load();
+  assert.equal(loaded.loadError, undefined);
+  assert.equal(loaded.state.teamId, service.snapshot.id);
+  assert.deepEqual(loaded.state.assignments, []);
+  assert.deepEqual(loaded.state.reviewFeedback, []);
+  assert.deepEqual(loaded.state.forks, []);
+
+  const serviceLoad = TeamServiceV2.load(dir, service.snapshot.id);
+  assert.ok(serviceLoad.service);
+  assert.equal(serviceLoad.loadError, undefined);
+});
+
+
+test('Team V2 load rejects assignments, feedback and forks with broken V1 references', () => {
+  const dir = tmpDir();
+  const service = makeTeamV2(dir);
+  const worker = addWorker(service, 'worker');
+  const task = addTask(service, 'Parent task');
+  service.save();
+  const store = new TeamV2Store(dir, service.snapshot.id);
+  const valid = JSON.parse(readFileSync(store.path, 'utf8'));
+  const assignment = {
+    taskId: task.id,
+    teammateId: worker.id,
+    teammateName: worker.name,
+    assignedById: service.snapshot.leadId,
+    assignedAt: T0,
+  };
+  const feedback = {
+    taskId: task.id,
+    feedback: 'Add a regression test',
+    reviewer: 'TaskCompleted hook',
+    at: T0,
+  };
+  const fork = {
+    id: 'fork-valid-shape',
+    teamId: service.snapshot.id,
+    parentTaskId: task.id,
+    depth: 1,
+    name: 'research',
+    task: 'Research the API',
+    spawnedById: worker.id,
+    spawnedByName: worker.name,
+    status: 'running',
+    artifacts: [],
+    merged: false,
+    createdAt: T0,
+    updatedAt: T0,
+  };
+  const malformedStates = [
+    { ...valid, assignments: [{ ...assignment, taskId: 'missing-task' }] },
+    { ...valid, assignments: [{ ...assignment, teammateId: service.snapshot.leadId }] },
+    { ...valid, assignments: [{ ...assignment, assignedById: worker.id }] },
+    { ...valid, reviewFeedback: [{ ...feedback, taskId: 'missing-task' }] },
+    { ...valid, forks: [{ ...fork, parentTaskId: 'missing-task' }] },
+    { ...valid, forks: [{ ...fork, teamId: 'another-team' }] },
+    { ...valid, forks: [{ ...fork, depth: 2 }] },
+    { ...valid, forks: [{ ...fork, parentForkId: 'missing-parent', depth: 2 }] },
+  ];
+
+  for (const corrupted of malformedStates) {
+    writeFileSync(store.path, JSON.stringify(corrupted), 'utf8');
+    const loaded = TeamServiceV2.load(dir, service.snapshot.id);
+    assert.equal(loaded.service, null);
+    assert.ok(loaded.loadError, 'broken V1 references in V2 state must fail closed');
+  }
+});
+
+
+test('Team V2 removal preserves V1 mailbox history through save and reload', () => {
+  const dir = tmpDir();
+  const service = makeTeamV2(dir);
+  const worker = addWorker(service, 'mailbox worker', T0);
+  const leadId = service.snapshot.leadId;
+  const fromWorker = service.sendMessage({
+    fromId: worker.id,
+    toId: leadId,
+    kind: 'request',
+    body: 'V2 historical message from worker',
+  }, T0 + 1);
+  assert.ok(fromWorker.ok, fromWorker.error);
+  const toWorker = service.sendMessage({
+    fromId: leadId,
+    toId: worker.id,
+    kind: 'request',
+    body: 'V2 historical message to worker',
+  }, T0 + 2);
+  assert.ok(toWorker.ok, toWorker.error);
+
+  const removedAt = T0 + 3;
+  const removed = service.removeTeammate(worker.id, removedAt);
+  assert.ok(removed.ok, removed.error);
+  service.save();
+
+  const loaded = TeamServiceV2.load(dir, service.snapshot.id);
+  assert.ok(loaded.service, loaded.loadError);
+  assert.deepEqual(loaded.service.snapshot.formerTeammates, [{ id: worker.id, removedAt }]);
+  assert.equal(loaded.service.snapshot.messages.length, 2);
+  assert.match(loaded.service.snapshot.messages[0].body, /V2 historical message from worker/);
+  assert.match(loaded.service.snapshot.messages[1].body, /V2 historical message to worker/);
+});
+
+test('Team V2 keeps historical forks readable after their spawning teammate is removed', () => {
+  const dir = tmpDir();
+  const service = makeTeamV2(dir);
+  const worker = addWorker(service, 'former worker');
+  const task = addTask(service, 'Historical parent task');
+  const created = service.spawnFork({
+    parentTaskId: task.id,
+    name: 'historical research',
+    task: 'Research for the parent task',
+    spawnedById: worker.id,
+  });
+  assert.ok(created.ok, created.error);
+  assert.ok(service.removeTeammate(worker.id).ok);
+  service.save();
+
+  const loaded = TeamServiceV2.load(dir, service.snapshot.id);
+  assert.ok(loaded.service, loaded.loadError);
+  assert.equal(loaded.service.forks()[0]?.spawnedById, worker.id);
+  assert.equal(loaded.service.forks()[0]?.spawnedByName, worker.name);
 });

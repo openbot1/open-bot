@@ -279,9 +279,10 @@ test('v059 call view: CallView có trạng thái + transcript trực tiếp + n�
 test('v059 dictation UI: nút mic trong ô nhập ChatView gọi voice:dictation, chèn transcript, hiện "đang nghe"', () => {
   const chat = read('apps/desktop/src/renderer/components/ChatView.tsx');
   assert.match(chat, /data-testid="dictation-button"/);
-  assert.match(chat, /voiceDictation\(bot\.id, audioBase64\)/);
+  assert.match(chat, /voiceDictation\(operation\.botId, audioBase64\)/);
   assert.match(chat, /concatPcm16Base64\(frames\)/);
-  assert.match(chat, /insertDictationText\(inputRef\.current, res\.text\)/);
+  assert.match(chat, /insertDictationText\(inputRef\.current, result\.text\)/);
+  assert.match(chat, /isBotOperationCurrent\(operation\)/, 'dictation async result is scoped to its originating bot generation');
   assert.match(chat, /data-testid="dictation-listening"/);
   assert.match(chat, /voice\.dictationListening/);
   assert.match(chat, /voice\.dictationHint/);

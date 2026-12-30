@@ -17,6 +17,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import {
+  boundedUniqueStrings,
   bucketEventStream,
   filterRunEvents,
   listEventTypesPresent,
@@ -55,6 +56,41 @@ const EVENTS = [
 ];
 
 // --- event stream ----------------------------------------------------------
+
+test('observability v3: boundedUniqueStrings caps candidates and normalizes duplicates', () => {
+  assert.deepEqual(
+    boundedUniqueStrings(['alpha', 'alpha', '', 'toolong', 'beta', 'gamma'], 2, 6),
+    ['alpha', 'beta'],
+  );
+  assert.deepEqual(boundedUniqueStrings(['', null, 42, 'x'], 1, 4), ['x']);
+  assert.deepEqual(boundedUniqueStrings(['first', 'second'], 0, 20), []);
+  assert.deepEqual(boundedUniqueStrings(['first'], 2, 0), []);
+  const adversarial = Array.from({ length: 1000 }, () => '');
+  adversarial[8] = 'after-budget';
+  assert.deepEqual(
+    boundedUniqueStrings(adversarial, 2, 40),
+    [],
+    'the selector does not scan beyond four candidates per output slot',
+  );
+});
+
+test('observability v3: cross-run timeline sorts by timestamps, not per-run sequence', () => {
+  const crossRunEvents = [
+    { ...makeEvent(1, 'run.started', T0 + 1000), runId: 'run-early' },
+    { ...makeEvent(90, 'tool.result', T0 + 1500), runId: 'run-early' },
+    { ...makeEvent(1, 'run.started', T0 + 2000), runId: 'run-late' },
+    { ...makeEvent(2, 'run.completed', T0 + 3000), runId: 'run-late' },
+  ];
+  assert.deepEqual(
+    filterRunEvents(crossRunEvents).map((event) => [event.runId, event.seq]),
+    [['run-early', 1], ['run-early', 90], ['run-late', 1], ['run-late', 2]],
+  );
+  assert.deepEqual(
+    filterRunEvents(crossRunEvents, { limit: 2 }).map((event) => [event.runId, event.seq]),
+    [['run-late', 1], ['run-late', 2]],
+    'newest-N trims by chronology after merging separate per-run streams',
+  );
+});
 
 test('observability v3: filterRunEvents by type / text / window / limit / bot', () => {
   assert.equal(filterRunEvents(EVENTS, { types: ['tool.call'] }).length, 2);

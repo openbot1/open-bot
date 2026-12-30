@@ -15,6 +15,8 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { UserProfileView } from '../types';
+import { shortId } from './shortId';
+import { redactErrorMessage } from './settingsChildErrorRedaction';
 
 function parseList(text: string): string[] {
   const seen = new Set<string>();
@@ -59,7 +61,7 @@ export default function ProfileSection() {
         setFacts(joinList(p?.facts));
       })
       .catch((e) => {
-        if (!cancelled) setError(e instanceof Error ? e.message : t('profile.loadError'));
+        if (!cancelled) setError(redactErrorMessage(e, t('profile.loadError')));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -84,7 +86,7 @@ export default function ProfileSection() {
       setProfile(next);
       setSaved(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('profile.saveError'));
+      setError(redactErrorMessage(e, t('profile.saveError')));
     } finally {
       setSaving(false);
     }
@@ -155,7 +157,7 @@ export default function ProfileSection() {
           </label>
           {profile && (
             <p className="hint" data-testid="profile-user-id">
-              {t('profile.userId')}: {profile.userId}
+              {t('profile.userId')}: <span title={profile.userId}>{shortId(profile.userId)}</span>
             </p>
           )}
           <div className="row">

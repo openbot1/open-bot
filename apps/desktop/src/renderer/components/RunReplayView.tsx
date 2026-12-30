@@ -8,15 +8,15 @@
  * the replayed state of the run.
  *
  * Data flows through IPC `runlog:*` (the coordinator child reads the
- * store under `<userDataDir>/run-logs/`). Core applies a payload sanitizer,
- * but retained log content can still be sensitive; the renderer applies an
- * additional display-only credential redaction before showing event payloads.
+ * store under `<userDataDir>/run-logs/`). Core sanitization is retained,
+ * and the renderer applies additional display-only credential redaction
+ * before summaries, errors or expanded payloads are shown.
  * IPC goes through the `callOpenBot` helper (the EventLogView pattern):
  * try the channel name first, then the camelCase spelling; when
  * preload is not ready yet it returns null and the UI reports
  * "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type {
   RunLogEventView,
   RunLogMetaView,
@@ -24,7 +24,8 @@ import type {
   RunReplayStateView,
 } from '../types';
 import { useT } from '../i18n/useT';
-import { redactToolEventValue } from './toolEventRedaction';
+import { redactRunReplayValue } from './runReplayRedaction';
+import './RunReplayView.css';
 
 async function callOpenBot<T>(channel: string, camel: string, ...args: unknown[]): Promise<T | null> {
   const api = window.openBot as unknown as Record<string, unknown>;
@@ -57,36 +58,59 @@ const ALL_TYPES = [
 
 type RunEventTypeView = (typeof ALL_TYPES)[number];
 
-const TYPE_COLORS: Record<RunEventTypeView, string> = {
-  'run.started': '#475569',
-  'run.prompt': '#0369a1',
-  'model.response': '#0369a1',
-  'tool.call': '#7c3aed',
-  'tool.result': '#15803d',
-  'file.change': '#b45309',
-  'compile.error': '#b91c1c',
-  'run.paused': '#b45309',
-  'run.resumed': '#15803d',
-  'run.forked': '#7c3aed',
-  'run.completed': '#15803d',
-  'run.failed': '#b91c1c',
-  'run.aborted': '#b45309',
-  'approval.request': '#be185d',
-  'approval.decision': '#15803d',
-  'checkpoint.saved': '#475569',
+type RunReplayTone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'approval';
+
+const TYPE_TONES: Record<RunEventTypeView, RunReplayTone> = {
+  'run.started': 'neutral',
+  'run.prompt': 'accent',
+  'model.response': 'accent',
+  'tool.call': 'accent',
+  'tool.result': 'success',
+  'file.change': 'warning',
+  'compile.error': 'danger',
+  'run.paused': 'warning',
+  'run.resumed': 'success',
+  'run.forked': 'accent',
+  'run.completed': 'success',
+  'run.failed': 'danger',
+  'run.aborted': 'warning',
+  'approval.request': 'approval',
+  'approval.decision': 'success',
+  'checkpoint.saved': 'neutral',
 };
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
 
+function safeDisplayString(value: unknown): string {
+  return asString(redactRunReplayValue(value));
+}
+
+const HIDDEN_RUN_IDENTIFIER_KEYS = new Set([
+  'runid',
+  'botid',
+  'parentrunid',
+  'childrunid',
+  'otherrunid',
+  'sessionid',
+]);
+
+/** Keep internal run/agent identifiers out of the expandable user-facing payload. */
+function safeDisplayPayload(value: unknown): unknown {
+  const redacted = redactRunReplayValue(value);
+  if (Array.isArray(redacted)) return redacted.map((entry) => safeDisplayPayload(entry));
+  if (typeof redacted !== 'object' || redacted === null) return redacted;
+  return Object.fromEntries(
+    Object.entries(redacted as Record<string, unknown>)
+      .filter(([key]) => !HIDDEN_RUN_IDENTIFIER_KEYS.has(key.toLowerCase()))
+      .map(([key, entry]) => [key, safeDisplayPayload(entry)]),
+  );
+}
+
 function asStringList(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.filter((v): v is string => typeof v === 'string');
-}
-
-function safeDisplayString(value: unknown): string {
-  return asString(redactToolEventValue(value));
 }
 
 function truncateDisplay(text: string, maxChars: number): string {
@@ -112,7 +136,7 @@ function statusLabel(t: TFn, status: RunLogMetaView['status']): string {
     case 'forked':
       return t('runlog.status.forked');
     default:
-      return status;
+      return t('runlog.status.unknown');
   }
 }
 
@@ -121,9 +145,8 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
   const p = event.payload;
   switch (event.type) {
     case 'run.started': {
-      const parent = asString(p['parentRunId']);
-      return parent
-        ? t('runlog.summary.forkedFrom', { parent, seq: String(p['forkFromSeq'] ?? '') })
+      return asString(p['parentRunId'])
+        ? t('runlog.summary.forkedFrom', { seq: String(p['forkFromSeq'] ?? '') })
         : safeDisplayString(p['title']);
     }
     case 'run.prompt':
@@ -153,7 +176,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'run.resumed':
       return safeDisplayString(p['reason']);
     case 'run.forked':
-      return `${asString(p['side'])} ↔ ${asString(p['otherRunId'])} @seq ${String(p['atSeq'] ?? '')}`;
+      return t('runlog.summary.forked', { seq: String(p['atSeq'] ?? '') });
     case 'run.completed':
       return truncateDisplay(safeDisplayString(p['finalText']), 200);
     case 'run.failed':
@@ -162,7 +185,7 @@ function summarizeEvent(t: TFn, event: RunLogEventView): string {
     case 'approval.request':
       return asString(p['tool']);
     case 'approval.decision':
-      return `${asString(p['tool'])} · ${p['allowed'] === true ? 'allow' : 'deny'}`;
+      return `${asString(p['tool'])} · ${t(p['allowed'] === true ? 'runlog.approval.allow' : 'runlog.approval.deny')}`;
     case 'checkpoint.saved':
       return t('runlog.summary.checkpoint', {
         step: String(p['step'] ?? ''),
@@ -181,20 +204,19 @@ function formatTime(iso: string): string {
   }
 }
 
-function statusColor(status: RunLogMetaView['status']): string {
+function statusTone(status: RunLogMetaView['status']): RunReplayTone {
   switch (status) {
     case 'completed':
-      return '#15803d';
+      return 'success';
     case 'failed':
-      return '#b91c1c';
+      return 'danger';
     case 'paused':
-      return '#b45309';
     case 'aborted':
-      return '#b45309';
+      return 'warning';
     case 'running':
-      return '#0369a1';
+      return 'accent';
     default:
-      return '#475569';
+      return 'neutral';
   }
 }
 
@@ -217,15 +239,39 @@ export default function RunReplayView({ onBack }: Props) {
   const [activeTypes, setActiveTypes] = useState<ReadonlySet<string>>(() => new Set(ALL_TYPES));
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [verification, setVerification] = useState<RunLogVerificationView | null>(null);
+  const [verificationLoading, setVerificationLoading] = useState(false);
+  const [verificationError, setVerificationError] = useState('');
   const [replay, setReplay] = useState<RunReplayStateView | null>(null);
+  const [replayLoading, setReplayLoading] = useState(false);
+  const [replayError, setReplayError] = useState('');
   const [showReplay, setShowReplay] = useState(false);
   const loadGenRef = useRef(0);
+  const runsLoadGenRef = useRef(0);
+  const selectedRunIdRef = useRef<string | null>(selectedRunId);
+  const mountedRef = useRef(false);
+
+  useLayoutEffect(() => {
+    selectedRunIdRef.current = selectedRunId;
+  }, [selectedRunId]);
+
+  useLayoutEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Ignore any run-list, event-page, verification, replay or action IPC
+      // that resolves after unmount.
+      loadGenRef.current += 1;
+      runsLoadGenRef.current += 1;
+    };
+  }, []);
 
   const loadRuns = useCallback(async () => {
+    const gen = ++runsLoadGenRef.current;
     setRunsLoading(true);
     setError('');
     try {
       const list = await callOpenBot<RunLogMetaView[]>('runlog:list', 'listRunLogs');
+      if (gen !== runsLoadGenRef.current) return;
       if (list === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -233,9 +279,10 @@ export default function RunReplayView({ onBack }: Props) {
       setRuns(list);
       if (selectedRunId === null && list.length > 0) setSelectedRunId(list[0]!.runId);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      if (gen !== runsLoadGenRef.current) return;
+      setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
     } finally {
-      setRunsLoading(false);
+      if (gen === runsLoadGenRef.current) setRunsLoading(false);
     }
   }, [selectedRunId, t]);
 
@@ -278,7 +325,7 @@ export default function RunReplayView({ onBack }: Props) {
         }
       } catch (e) {
         if (gen !== loadGenRef.current) return;
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
         if (!append) setEvents([]);
       } finally {
         if (gen === loadGenRef.current) {
@@ -290,24 +337,78 @@ export default function RunReplayView({ onBack }: Props) {
     [activeTypes, t],
   );
 
+  // Verification and replay share the selected-event generation, but keep
+  // independent progress/error states so one failed detail read does not hide
+  // the other result or leave an empty panel that looks like "no data".
+  const loadRunDetails = useCallback((runId: string, gen: number): void => {
+    setVerification(null);
+    setVerificationLoading(true);
+    setVerificationError('');
+    setReplay(null);
+    setReplayLoading(true);
+    setReplayError('');
+
+    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId })
+      .then((value) => {
+        if (gen !== loadGenRef.current) return;
+        if (value === null) {
+          setVerificationError(t('runlog.unavailable'));
+          return;
+        }
+        setVerification(value);
+      })
+      .catch((err: unknown) => {
+        if (gen !== loadGenRef.current) return;
+        setVerificationError(
+          String(redactRunReplayValue(err instanceof Error ? err.message : t('runlog.loadError'))),
+        );
+      })
+      .finally(() => {
+        if (gen === loadGenRef.current) setVerificationLoading(false);
+      });
+
+    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId })
+      .then((value) => {
+        if (gen !== loadGenRef.current) return;
+        if (value === null) {
+          setReplayError(t('runlog.unavailable'));
+          return;
+        }
+        setReplay(value);
+      })
+      .catch((err: unknown) => {
+        if (gen !== loadGenRef.current) return;
+        setReplayError(
+          String(redactRunReplayValue(err instanceof Error ? err.message : t('runlog.loadError'))),
+        );
+      })
+      .finally(() => {
+        if (gen === loadGenRef.current) setReplayLoading(false);
+      });
+  }, [t]);
+
+  // Invalidate page, verification and replay reads during commit, before the
+  // next passive effect can start requests for the newly rendered selection.
+  useLayoutEffect(() => () => {
+    loadGenRef.current += 1;
+  }, [selectedRunId, loadPage, loadRunDetails]);
+
+  // A selected-run change must also invalidate a pending run-list callback
+  // before its replacement passive effect runs.
+  useLayoutEffect(() => () => {
+    runsLoadGenRef.current += 1;
+  }, [selectedRunId, t]);
+
   // Load events + verify + replay when the run or filter changes.
   useEffect(() => {
     if (!selectedRunId) return;
     loadGenRef.current += 1;
+    const gen = loadGenRef.current;
     setPageOffset(0);
     setExpanded(new Set());
     void loadPage(selectedRunId, 0, false);
-    void callOpenBot<RunLogVerificationView | null>('runlog:verify', 'verifyRunLog', { runId: selectedRunId })
-      .then((v) => {
-        if (v !== null) setVerification(v);
-      })
-      .catch(() => undefined);
-    void callOpenBot<RunReplayStateView | null>('runlog:replay', 'replayRunLog', { runId: selectedRunId })
-      .then((r) => {
-        if (r !== null) setReplay(r);
-      })
-      .catch(() => undefined);
-  }, [selectedRunId, loadPage]);
+    loadRunDetails(selectedRunId, gen);
+  }, [selectedRunId, loadPage, loadRunDetails]);
 
   const selectedRun = runs.find((r) => r.runId === selectedRunId) ?? null;
 
@@ -316,21 +417,27 @@ export default function RunReplayView({ onBack }: Props) {
     void loadRuns();
     if (selectedRunId) {
       loadGenRef.current += 1;
+      const gen = loadGenRef.current;
       void loadPage(selectedRunId, 0, false);
+      loadRunDetails(selectedRunId, gen);
     }
-  }, [loadRuns, loadPage, selectedRunId]);
+  }, [loadRuns, loadPage, loadRunDetails, selectedRunId]);
 
   const doPauseResume = useCallback(
     async (action: 'pause' | 'resume') => {
-      if (!selectedRunId) return;
+      const operationRunId = selectedRunId;
+      if (!operationRunId) return;
+      const isCurrentRun = () =>
+        mountedRef.current && selectedRunIdRef.current === operationRunId;
       setNotice('');
       setError('');
       try {
         const res = await callOpenBot<{ runId: string; changed: boolean; seq: number }>(
           `runlog:${action}`,
           action === 'pause' ? 'pauseRunLog' : 'resumeRunLog',
-          { runId: selectedRunId },
+          { runId: operationRunId },
         );
+        if (!isCurrentRun()) return;
         if (res === null) {
           setError(t('runlog.unavailable'));
           return;
@@ -340,9 +447,11 @@ export default function RunReplayView({ onBack }: Props) {
             ? t('runlog.pausedNotice', { seq: String(res.seq) })
             : t('runlog.resumedNotice', { seq: String(res.seq) }),
         );
-        refreshAll();
+        if (isCurrentRun()) refreshAll();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        if (isCurrentRun()) {
+          setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        }
       }
     },
     [selectedRunId, refreshAll, t],
@@ -350,37 +459,47 @@ export default function RunReplayView({ onBack }: Props) {
 
   const doFork = useCallback(
     async (fromSeq?: number) => {
-      if (!selectedRunId) return;
+      const operationRunId = selectedRunId;
+      if (!operationRunId) return;
+      const isCurrentRun = () =>
+        mountedRef.current && selectedRunIdRef.current === operationRunId;
       setNotice('');
       setError('');
       try {
         const res = await callOpenBot<{ childRunId: string; copiedEvents: number }>(
           'runlog:fork',
           'forkRunLog',
-          { runId: selectedRunId, ...(fromSeq !== undefined ? { fromSeq } : {}) },
+          { runId: operationRunId, ...(fromSeq !== undefined ? { fromSeq } : {}) },
         );
+        if (!isCurrentRun()) return;
         if (res === null) {
           setError(t('runlog.unavailable'));
           return;
         }
-        setNotice(t('runlog.forkedNotice', { child: res.childRunId, count: String(res.copiedEvents) }));
+        setNotice(t('runlog.forkedNotice', { count: String(res.copiedEvents) }));
         setSelectedRunId(res.childRunId);
         void loadRuns();
       } catch (e) {
-        setError(e instanceof Error ? e.message : t('runlog.loadError'));
+        if (isCurrentRun()) {
+          setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+        }
       }
     },
     [selectedRunId, loadRuns, t],
   );
 
   const doExport = useCallback(async () => {
-    if (!selectedRunId) return;
+    const operationRunId = selectedRunId;
+    if (!operationRunId) return;
+    const isCurrentRun = () =>
+      mountedRef.current && selectedRunIdRef.current === operationRunId;
     setNotice('');
     setError('');
     try {
       const res = await callOpenBot<{ runId: string; jsonl: string }>('runlog:export', 'exportRunLog', {
-        runId: selectedRunId,
+        runId: operationRunId,
       });
+      if (!isCurrentRun()) return;
       if (res === null) {
         setError(t('runlog.unavailable'));
         return;
@@ -389,12 +508,14 @@ export default function RunReplayView({ onBack }: Props) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${selectedRunId}.jsonl`;
+      a.download = `${operationRunId}.jsonl`;
       a.click();
       URL.revokeObjectURL(url);
       setNotice(t('runlog.exportedNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('runlog.loadError'));
+      if (isCurrentRun()) {
+        setError(String(redactRunReplayValue(e instanceof Error ? e.message : t('runlog.loadError'))));
+      }
     }
   }, [selectedRunId, t]);
 
@@ -416,20 +537,60 @@ export default function RunReplayView({ onBack }: Props) {
     });
   };
 
-  return (
-    <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('runlog.back')}</button>
-      <h2>{t('runlog.title')}</h2>
-      <p>{t('runlog.intro')}</p>
+  const eventStatusAnnouncement = error
+    ? ''
+    : runsLoading || loading || loadingMore || verificationLoading || replayLoading
+      ? t('runlog.loading')
+      : [
+          notice,
+          selectedRun
+            ? events.length === 0
+              ? t('runlog.empty')
+              : t('runlog.count', { count: String(events.length), total: String(total) })
+            : runs.length === 0
+              ? t('runlog.noRuns')
+              : '',
+          verification === null
+            ? ''
+            : verification.ok
+              ? t('runlog.verifyOk', { count: String(verification.eventCount) })
+              : t('runlog.verifyBad', { seq: String(verification.firstBadSeq ?? 0) }),
+        ].filter(Boolean).join('. ');
 
-      <div className="row" style={{ gap: 8, marginBottom: 12 }}>
+  return (
+    <div
+      className="panel run-replay-workspace"
+      data-testid="run-replay-workspace"
+    >
+      <p className="run-replay-announcement" role="status" aria-live="polite" aria-atomic="true">{eventStatusAnnouncement}</p>
+      <header className="run-replay-header">
+        <button className="btn secondary run-replay-back" onClick={onBack}>{t('runlog.back')}</button>
+        <div className="run-replay-heading">
+          <h2 className="run-replay-title" id="run-replay-title">{t('runlog.title')}</h2>
+          <p className="run-replay-intro">{t('runlog.intro')}</p>
+          <p className="run-replay-scope" data-testid="run-replay-scope">{t('runlog.scope.allAgents')}</p>
+        </div>
+      </header>
+
+      <div className="run-replay-toolbar">
         <button className="btn secondary" onClick={refreshAll} disabled={runsLoading}>
           {t('runlog.refresh')}
         </button>
+        {verificationLoading && (
+          <span className="run-replay-verification" data-testid="runlog-verify-loading">
+            {t('runlog.loading')}
+          </span>
+        )}
+        {verificationError && (
+          <span className="run-replay-verification run-replay-verification--error" role="alert" data-testid="runlog-verification-error">
+            {verificationError}
+          </span>
+        )}
         {verification !== null && (
           <span
+            className="run-replay-verification"
+            data-valid={verification.ok}
             data-testid="runlog-verify"
-            style={{ color: verification.ok ? '#15803d' : '#b91c1c', fontSize: 13 }}
           >
             {verification.ok
               ? t('runlog.verifyOk', { count: String(verification.eventCount) })
@@ -437,60 +598,57 @@ export default function RunReplayView({ onBack }: Props) {
           </span>
         )}
       </div>
-      {error && <p className="error">{error}</p>}
-      {notice && <p style={{ color: '#15803d' }}>{notice}</p>}
+      {error && <p className="error run-replay-error" role="alert" aria-live="assertive">{error}</p>}
+      {notice && <p className="run-replay-notice" aria-hidden="true">{notice}</p>}
 
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        {/* Run list */}
-        <div style={{ minWidth: 260, maxWidth: 320, flex: '0 0 300px' }}>
-          <h3 style={{ marginTop: 0 }}>{t('runlog.runs')}</h3>
-          {runsLoading && <p>{t('runlog.loading')}</p>}
-          {!runsLoading && runs.length === 0 && !error && <p className="empty">{t('runlog.noRuns')}</p>}
-          <ul className="task-list" style={{ margin: 0, maxHeight: 560, overflowY: 'auto' }}>
+      <div className="run-replay-layout">
+        <aside className="run-replay-sidebar" aria-label={t('runlog.runs')} aria-busy={runsLoading}>
+          <h3 className="run-replay-section-title">{t('runlog.runs')}</h3>
+          {runsLoading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
+          {!runsLoading && runs.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.noRuns')}</p>}
+          <ul className="task-list run-replay-run-list">
             {runs.map((run) => (
-              <li
-                key={run.runId}
-                onClick={() => setSelectedRunId(run.runId)}
-                style={{
-                  cursor: 'pointer',
-                  borderColor: run.runId === selectedRunId ? '#0369a1' : undefined,
-                  background: run.runId === selectedRunId ? 'var(--bg)' : undefined,
-                }}
-              >
-                <div className="row" style={{ justifyContent: 'space-between' }}>
-                  <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 200 }}>
-                    {run.title ?? run.runId.slice(0, 12)}
-                  </strong>
-                  <span className="badge" style={{ background: statusColor(run.status), color: '#fff' }}>
-                    {statusLabel(t, run.status)}
+              <li key={run.runId} className="run-replay-run-item">
+                <button
+                  type="button"
+                  className="run-replay-run-choice"
+                  aria-pressed={run.runId === selectedRunId}
+                  onClick={() => setSelectedRunId(run.runId)}
+                >
+                  <span className="run-replay-run-heading">
+                    <strong className="run-replay-run-name">
+                      {safeDisplayString(run.title) || t('runlog.untitledRun')}
+                    </strong>
+                    <span className={`run-replay-status run-replay-status--${statusTone(run.status)}`}>
+                      {statusLabel(t, run.status)}
+                    </span>
                   </span>
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)', marginTop: 4 }}>
-                  {run.botId} · {formatTime(run.startedAt)}
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                  {t('runlog.runStats', {
-                    events: String(run.eventCount),
-                    tools: String(run.toolCalls),
-                    files: String(run.fileChanges),
-                    errors: String(run.errors),
-                  })}
-                </div>
-                {run.parentRunId && (
-                  <div style={{ fontSize: 12, color: 'var(--text-dim)' }}>
-                    {t('runlog.forkedFrom', { parent: run.parentRunId.slice(0, 12) })}
-                  </div>
-                )}
+                  <span className="run-replay-run-meta">
+                    {formatTime(run.startedAt)}
+                  </span>
+                  <span className="run-replay-run-stats">
+                    {t('runlog.runStats', {
+                      events: String(run.eventCount),
+                      tools: String(run.toolCalls),
+                      files: String(run.fileChanges),
+                      errors: String(run.errors),
+                    })}
+                  </span>
+                  {run.parentRunId && (
+                    <span className="run-replay-run-parent">
+                      {t('runlog.forkedRun')}
+                    </span>
+                  )}
+                </button>
               </li>
             ))}
           </ul>
-        </div>
+        </aside>
 
-        {/* Event timeline of the selected run */}
-        <div style={{ flex: 1, minWidth: 0 }}>
+        <section className="run-replay-detail" aria-label={t('runlog.title')}>
           {selectedRun && (
             <>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <div className="run-replay-detail-toolbar">
                 <button
                   className="btn secondary"
                   onClick={() => void doPauseResume('pause')}
@@ -514,110 +672,124 @@ export default function RunReplayView({ onBack }: Props) {
                 <button
                   className="btn secondary"
                   onClick={() => setShowReplay((v) => !v)}
-                  aria-pressed={showReplay}
+                  aria-expanded={showReplay}
+                  aria-controls="run-replay-summary"
                 >
                   {t('runlog.showReplay')}
                 </button>
+                {!showReplay && replayLoading && (
+                  <span className="run-replay-verification" data-testid="runlog-replay-loading-collapsed">
+                    {t('runlog.loading')}
+                  </span>
+                )}
+                {!showReplay && replayError && (
+                  <span className="run-replay-verification run-replay-verification--error" role="alert" data-testid="runlog-replay-error-collapsed">
+                    {replayError}
+                  </span>
+                )}
               </div>
 
-              <p style={{ margin: '0 0 8px', color: 'var(--text-dim)', fontSize: 13 }}>
-                {t('runlog.filterTypes')}
-              </p>
-              <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
-                {ALL_TYPES.map((type) => {
-                  const active = activeTypes.has(type);
-                  return (
-                    <button
-                      key={type}
-                      type="button"
-                      className="btn secondary"
-                      aria-pressed={active}
-                      onClick={() => toggleType(type)}
-                      style={{
-                        borderColor: active ? TYPE_COLORS[type] : undefined,
-                        opacity: active ? 1 : 0.45,
-                        fontSize: 12,
-                        padding: '2px 8px',
-                      }}
-                    >
-                      {type}
-                    </button>
-                  );
-                })}
-              </div>
-
-              {showReplay && replay && (
-                <div
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                    padding: 12,
-                    marginBottom: 12,
-                    fontSize: 13,
-                  }}
-                >
-                  <h3 style={{ marginTop: 0 }}>{t('runlog.replayTitle')}</h3>
-                  <p style={{ margin: '4px 0' }}>
-                    {t('runlog.replayPrompt', { prompt: replay.prompt || '—' })}
-                  </p>
-                  <p style={{ margin: '4px 0', color: 'var(--text-dim)' }}>
-                    {t('runlog.replayStats', {
-                      steps: String(replay.steps),
-                      tools: String(replay.toolCalls.length),
-                      tokens: String(replay.tokensUsed),
-                      errors: String(replay.errors.length),
-                    })}
-                  </p>
-                  <p style={{ margin: '4px 0', color: 'var(--text-dim)', wordBreak: 'break-all' }}>
-                    {t('runlog.replayDigest', { digest: replay.digest.slice(0, 16) })}
-                  </p>
-                  {replay.errors.length > 0 && (
-                    <ul style={{ margin: '4px 0', paddingLeft: 18 }}>
-                      {replay.errors.map((e, i) => (
-                        <li key={i} style={{ color: '#b91c1c' }}>{e}</li>
-                      ))}
-                    </ul>
-                  )}
+              <div className="run-replay-filter-section">
+                <p className="run-replay-filter-label">{t('runlog.filterTypes')}</p>
+                <div className="run-replay-filter-group" role="group" aria-label={t('runlog.filterTypes')}>
+                  {ALL_TYPES.map((type) => {
+                    const active = activeTypes.has(type);
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        className={`btn secondary run-replay-filter run-replay-filter--${TYPE_TONES[type]}`}
+                        aria-pressed={active}
+                        onClick={() => toggleType(type)}
+                      >
+                        {type}
+                      </button>
+                    );
+                  })}
                 </div>
-              )}
+              </div>
 
-              {loading && <p>{t('runlog.loading')}</p>}
-              {!loading && events.length === 0 && !error && <p className="empty">{t('runlog.empty')}</p>}
+              <section
+                className="run-replay-summary"
+                id="run-replay-summary"
+                aria-labelledby="run-replay-summary-title"
+                aria-busy={replayLoading}
+                data-testid="run-replay-summary"
+                hidden={!showReplay}
+              >
+                  <h3 className="run-replay-section-title" id="run-replay-summary-title">{t('runlog.replayTitle')}</h3>
+                  {replayLoading && (
+                    <p className="run-replay-loading" aria-hidden="true" data-testid="runlog-replay-loading">
+                      {t('runlog.loading')}
+                    </p>
+                  )}
+                  {replayError && (
+                    <p className="error run-replay-error" role="alert" data-testid="runlog-replay-error">
+                      {replayError}
+                    </p>
+                  )}
+                  {replay && (
+                    <>
+                      <p className="run-replay-summary-prompt">
+                        {t('runlog.replayPrompt', { prompt: safeDisplayString(replay.prompt) || '—' })}
+                      </p>
+                      <p className="run-replay-summary-stats">
+                        {t('runlog.replayStats', {
+                          steps: String(replay.steps),
+                          tools: String(replay.toolCalls.length),
+                          tokens: String(replay.tokensUsed),
+                          errors: String(replay.errors.length),
+                        })}
+                      </p>
+                      <p className="run-replay-summary-digest">
+                        {t('runlog.replayDigest', { digest: replay.digest.slice(0, 16) })}
+                      </p>
+                      {replay.errors.length > 0 && (
+                        <ul className="run-replay-summary-errors">
+                          {replay.errors.map((e, i) => (
+                            <li key={i}>{safeDisplayString(e)}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+              </section>
+
+              {loading && <p className="run-replay-loading" aria-hidden="true">{t('runlog.loading')}</p>}
+              {!loading && events.length === 0 && !error && <p className="empty run-replay-empty">{t('runlog.empty')}</p>}
               {events.length > 0 && (
-                <>
-                  <div className="row" style={{ justifyContent: 'space-between', marginBottom: 8 }}>
-                    <span style={{ color: 'var(--text-dim)', fontSize: 13 }}>
+                <section className="run-replay-timeline" aria-label={t('runlog.title')} aria-busy={loading || loadingMore}>
+                  <div className="run-replay-timeline-header">
+                    <span className="run-replay-event-count">
                       {t('runlog.count', { count: String(events.length), total: String(total) })}
                     </span>
                   </div>
-                  <div
-                    style={{ maxHeight: 480, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}
-                  >
-                    <ul className="task-list" style={{ margin: 0 }}>
+                  <div className="run-replay-event-scroll">
+                    <ol className="run-replay-event-list" id="run-replay-event-list">
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
                         return (
-                          <li key={key}>
-                            <div className="row" style={{ justifyContent: 'space-between' }}>
-                              <span>
-                                <span
-                                  className="badge"
-                                  style={{ background: TYPE_COLORS[event.type as RunEventTypeView] ?? '#475569', color: '#fff', marginRight: 8 }}
-                                >
+                          <li key={key} className="run-replay-event">
+                            <div className="run-replay-event-header">
+                              <div className="run-replay-event-summary">
+                                <span className={`badge run-replay-event-badge run-replay-event-badge--${TYPE_TONES[event.type as RunEventTypeView] ?? 'neutral'}`}>
                                   {event.type}
                                 </span>
-                                <strong>#{event.seq}</strong> {summarizeEvent(t, event)}
-                              </span>
-                              <span style={{ fontSize: 12, color: 'var(--text-dim)', whiteSpace: 'nowrap' }}>
+                                <strong>#{event.seq}</strong>
+                                <span className="run-replay-event-description">{summarizeEvent(t, event)}</span>
+                              </div>
+                              <time className="run-replay-event-time" dateTime={event.at}>
                                 {formatTime(event.at)}
-                              </span>
+                              </time>
                             </div>
-                            <div style={{ marginTop: 6, display: 'flex', gap: 6 }}>
+                            <div className="run-replay-event-actions">
                               <button
                                 type="button"
                                 className="btn secondary"
-                                style={{ padding: '2px 8px', fontSize: 12 }}
+                                aria-expanded={isOpen}
+                                aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
+                                aria-controls={`run-replay-payload-${event.seq}`}
                                 onClick={() => toggleExpanded(key)}
                               >
                                 {isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')}
@@ -625,7 +797,6 @@ export default function RunReplayView({ onBack }: Props) {
                               <button
                                 type="button"
                                 className="btn secondary"
-                                style={{ padding: '2px 8px', fontSize: 12 }}
                                 onClick={() => void doFork(event.seq)}
                                 title={t('runlog.forkFromHereTitle')}
                               >
@@ -634,29 +805,22 @@ export default function RunReplayView({ onBack }: Props) {
                             </div>
                             {isOpen && (
                               <pre
-                                style={{
-                                  margin: '8px 0 0',
-                                  padding: 8,
-                                  background: 'var(--bg)',
-                                  borderRadius: 6,
-                                  fontSize: 12,
-                                  overflowX: 'auto',
-                                  whiteSpace: 'pre-wrap',
-                                  wordBreak: 'break-word',
-                                }}
+                                className="run-replay-event-payload"
+                                id={`run-replay-payload-${event.seq}`}
                               >
-                                {JSON.stringify(redactToolEventValue(event.payload), null, 2)}
+                                {JSON.stringify(safeDisplayPayload(event.payload), null, 2)}
                               </pre>
                             )}
                           </li>
                         );
                       })}
-                    </ul>
+                    </ol>
                   </div>
                   {pageOffset < total && (
-                    <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
+                    <div className="run-replay-load-more">
                       <button
                         className="btn secondary"
+                        aria-controls="run-replay-event-list"
                         onClick={() => void loadPage(selectedRun.runId, pageOffset, true)}
                         disabled={loadingMore}
                       >
@@ -664,14 +828,14 @@ export default function RunReplayView({ onBack }: Props) {
                       </button>
                     </div>
                   )}
-                </>
+                </section>
               )}
             </>
           )}
           {!selectedRun && !runsLoading && runs.length > 0 && (
-            <p className="empty">{t('runlog.selectRun')}</p>
+            <p className="empty run-replay-empty">{t('runlog.selectRun')}</p>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

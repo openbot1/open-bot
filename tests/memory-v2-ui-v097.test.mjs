@@ -54,7 +54,7 @@ const EXPECTED_TESTIDS = [
   'memory-v2-sleep-run',
 ];
 
-const EXPECTED_TAB_TESTIDS = ['memory-tabs', 'memory-tab-memories', 'memory-tab-blocks', 'memory-tab-v2'];
+const EXPECTED_TAB_TESTIDS = ['memory-tabs'];
 
 const EXPECTED_IPC_CHANNELS = [
   'memory-v2:graph',
@@ -147,7 +147,8 @@ test('i18n: MemoryV2View chỉ dùng key đã tồn tại; MemoryView nối tab 
   }
   const memoryView = read('apps/desktop/src/renderer/components/MemoryView.tsx');
   assert.ok(memoryView.includes('MemoryV2View'), 'MemoryView phải import MemoryV2View');
-  assert.ok(memoryView.includes('memory-tab-v2'), 'MemoryView phải có tab memory v2');
+  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView phải có factory testid cho destinations');
+  assert.ok(memoryView.includes("tabs: ['graph', 'v2', 'v3', 'v5']"), 'MemoryView phải có tab v2 trong nhóm Structure');
   assert.ok(memoryView.includes("'v2'"), 'MemoryView tab union phải có v2');
 });
 
@@ -202,6 +203,7 @@ test('component: MemoryV2View có đủ data-testid cho các thao tác chính', 
   for (const testid of EXPECTED_TAB_TESTIDS) {
     assert.ok(memoryView.includes(testid), `MemoryView thiếu data-testid ${testid}`);
   }
+  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView must generate destination IDs');
   // Component gọi đúng 4 API preload, không gọi IPC trực tiếp.
   for (const method of EXPECTED_PRELOAD_METHODS) {
     assert.ok(source.includes(`window.openBot.${method}`), `MemoryV2View phải gọi window.openBot.${method}`);

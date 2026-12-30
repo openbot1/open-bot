@@ -1,0 +1,344 @@
+/* MCP / Plugin Marketplace — production catalogue presentation.
+ * Scoped to this route so existing panels and approval dialogs are unchanged. */
+.mcp-marketplace-view,
+.mcp-marketplace-view * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.mcp-marketplace-view {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 1600px;
+  min-width: 0;
+  margin-inline: auto;
+}
+.mcp-marketplace-view > .mcp-marketplace-back {
+  align-self: flex-start;
+  border-radius: 999px;
+}
+.mcp-marketplace-view > .mcp-marketplace-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(20px, 2vw, 28px);
+  font-weight: 550;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+.mcp-marketplace-tabs {
+  display: inline-flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 46px;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+}
+.mcp-marketplace-tabpanel {
+  min-width: 0;
+}
+.mcp-marketplace-tabpanel[hidden] {
+  display: none !important;
+}
+.mcp-marketplace-tabpanel:focus-visible {
+  outline: 2px solid var(--text);
+  box-shadow: 0 0 0 1px var(--signal);
+  outline-offset: 4px;
+}
+
+.mcp-marketplace-tabs [role="tab"] {
+  flex: 0 0 auto;
+  min-height: 36px;
+  line-height: 20px;
+  padding-inline: 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  font-weight: 600;
+}
+.mcp-marketplace-tabs [role="tab"][aria-selected="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+.mcp-marketplace-tabs [role="tab"]:focus-visible,
+.mcp-marketplace-filter-row button:focus-visible,
+.mcp-marketplace-back:focus-visible {
+  outline: 2px solid var(--text);
+  box-shadow: 0 0 0 1px var(--signal);
+  outline-offset: 3px;
+}
+.mcp-marketplace-view > .hint,
+.mcp-marketplace-view > .empty,
+.mcp-marketplace-view > .error,
+.mcp-marketplace-view > .success {
+  margin-block: 0;
+}
+.mcp-marketplace-section-title {
+  margin: 8px 0 10px;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.mcp-marketplace-view input,
+.mcp-marketplace-view textarea,
+.mcp-marketplace-view select {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+}
+.mcp-marketplace-view > .row {
+  display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+.mcp-marketplace-view h2,
+.mcp-marketplace-view h3,
+.mcp-marketplace-view p,
+.mcp-marketplace-view label,
+.mcp-marketplace-view button {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mcp-marketplace-view button {
+  white-space: normal;
+}
+
+/* Product labels must wrap at word boundaries; the general long-value
+ * containment below must not split the route title or tab names mid-word. */
+.mcp-marketplace-view > .mcp-marketplace-title {
+  max-width: 100%;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+}
+.mcp-marketplace-tabs [role="tab"] {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  word-break: normal;
+  flex: 0 0 auto;
+}
+.mcp-marketplace-search {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  margin: 0 0 12px;
+  border-color: var(--border);
+  border-radius: 12px;
+  background: var(--bg-panel);
+}
+.mcp-marketplace-search:focus-visible {
+  outline: 2px solid var(--text);
+  box-shadow: 0 0 0 1px var(--signal);
+  outline-offset: 2px;
+}
+.mcp-marketplace-filter-row {
+  align-items: center;
+  gap: 8px;
+  margin-block: 2px 16px;
+}
+.mcp-marketplace-filter-row button {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--text-dim);
+  font-size: var(--font-xs);
+  font-weight: 600;
+}
+.mcp-marketplace-filter-row button[aria-pressed="true"] {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+.mcp-marketplace-grid,
+.mcp-marketplace-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+  min-width: 0;
+}
+.mcp-marketplace-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 100%;
+  margin: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-soft);
+  overflow-wrap: anywhere;
+}
+.mcp-marketplace-card:focus-within {
+  border-color: var(--focus-ring);
+}
+.mcp-marketplace-card__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+.mcp-marketplace-card__title > :first-child {
+  min-width: 0;
+}
+.mcp-marketplace-card__description {
+  max-width: 72ch;
+  margin: 0;
+  color: var(--text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.mcp-marketplace-card .hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.mcp-marketplace-card code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.mcp-marketplace-card__args {
+  min-width: 0;
+  margin-top: 2px;
+}
+.mcp-marketplace-card__args textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  resize: vertical;
+}
+.mcp-marketplace-card__tags {
+  align-items: center;
+  gap: 6px;
+}
+.mcp-marketplace-card__tags .badge,
+.mcp-marketplace-card__title .badge {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.mcp-marketplace-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.mcp-marketplace-card__actions .btn {
+  min-height: 36px;
+}
+.mcp-marketplace-card__tools,
+.mcp-marketplace-card__next-steps {
+  min-width: 0;
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+.mcp-marketplace-card__tools > * + *,
+.mcp-marketplace-card__next-steps > * + * {
+  margin-top: 8px;
+}
+.mcp-marketplace-tool {
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  box-shadow: none;
+}
+.mcp-marketplace-plugin-grid {
+  margin-top: 16px;
+}
+.mcp-marketplace-key-card {
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.mcp-marketplace-keys-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+@media (max-width: 960px) {
+  .mcp-marketplace-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .mcp-marketplace-view {
+    gap: 12px;
+  }
+  .mcp-marketplace-view > .mcp-marketplace-title {
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .mcp-marketplace-card {
+    padding: 16px;
+  }
+  .mcp-marketplace-card__actions .btn {
+    flex: 1 1 auto;
+  }
+  .mcp-marketplace-tabs {
+    flex: 0 0 auto;
+    min-height: 46px;
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-inline: contain;
+  }
+  .mcp-marketplace-tabs [role="tab"] {
+    flex: 0 0 auto;
+    min-width: max-content;
+    padding-inline: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-marketplace-card,
+  .mcp-marketplace-tabs [role="tab"],
+  .mcp-marketplace-filter-row button {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .mcp-marketplace-card,
+  .mcp-marketplace-key-card,
+  .mcp-marketplace-tabs,
+  .mcp-marketplace-filter-row button,
+  .mcp-marketplace-card__tools,
+  .mcp-marketplace-card__next-steps {
+    border: 1px solid CanvasText;
+  }
+  .mcp-marketplace-tabs [role="tab"][aria-selected="true"],
+  .mcp-marketplace-filter-row button[aria-pressed="true"] {
+    outline: 2px solid Highlight;
+  }
+}

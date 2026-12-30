@@ -127,7 +127,7 @@ test('legacy API-key migration does not clear settings when Vault is unavailable
   const end = main.indexOf('\n}', start);
   assert.ok(end > start, 'migration function boundary must exist');
   const body = main.slice(start, end);
-  assert.match(body, /vaultStorageStatus === 'unavailable'/);
+  assert.match(body, /vaultStorageStatus !== 'available'/, 'legacy migration must defer unless OS-backed storage is available');
   assert.match(body, /settings\.json values were preserved/);
   assert.match(body, /return;/);
 });

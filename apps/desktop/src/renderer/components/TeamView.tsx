@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { BotConfigLike, ServiceAccountView, TeamBundleView, TeamConfigLike, TeamImportConflictView, TeamImportSummaryView, TeamRoleLike } from '../types';
 import { useT } from '../i18n/useT';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
+import { useModalFocus } from './useModalFocus';
 
 /**
  * Call a v0.5 window.openBot method by its IPC channel name, falling back
@@ -49,6 +50,12 @@ function formatDate(raw: string): string {
 
 const SERVICE_ACCOUNT_SCOPES = ['run', 'admin'];
 
+type TeamImportPending = {
+  summary: TeamImportSummaryView;
+  conflicts: TeamImportConflictView[];
+  bundle: TeamBundleView;
+};
+
 interface Props {
   bots: BotConfigLike[];
   onBack: () => void;
@@ -56,6 +63,62 @@ interface Props {
 
 const USER_ID_RE = /^[A-Za-z0-9_-]+$/;
 const ROLES: TeamRoleLike[] = ['admin', 'member', 'viewer'];
+
+interface TeamImportConflictDialogProps {
+  pending: TeamImportPending;
+  onCancel: () => void;
+  onApply: (bundle: TeamBundleView, overwrite: boolean) => void;
+  opener: HTMLElement | null;
+}
+
+function TeamImportConflictDialog({ pending, onCancel, onApply, opener }: TeamImportConflictDialogProps) {
+  const t = useT();
+  const titleId = useId();
+  const descriptionId = useId();
+  const { dialogRef, focusFallbackOnClose } = useModalFocus({
+    fallbackTestId: 'team-view-back',
+    initialFocusTestId: 'team-import-cancel',
+    opener,
+    onEscape: onCancel,
+  });
+  return (
+    <div className="modal-backdrop" onClick={onCancel}>
+      <div ref={dialogRef} className="modal" role="alertdialog" aria-modal="true"
+        aria-labelledby={titleId} aria-describedby={descriptionId}
+        data-testid="team-import-conflict-dialog" tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}>
+        <h2 id={titleId}>{t('team.importConflictsTitle')}</h2>
+        <div id={descriptionId}>
+          <p>{t('team.importSummary', {
+            name: pending.summary.teamName,
+            bots: String(pending.summary.bots),
+            automations: String(pending.summary.automations),
+            skills: String(pending.summary.skills),
+          })}</p>
+          <ul style={{ fontSize: 13, paddingLeft: 20 }}>
+            {pending.conflicts.map((conflict, index) => (
+              <li key={index} style={{ marginBottom: 4 }}>{conflict.detail}</li>
+            ))}
+          </ul>
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}>
+          <button type="button" className="btn secondary" data-testid="team-import-cancel" onClick={onCancel}>
+            {t('botForm.cancel')}
+          </button>
+          <button type="button" className="btn" data-testid="team-import-keep"
+            onClick={() => { focusFallbackOnClose(); onApply(pending.bundle, false); }}>
+            {t('team.importKeepExisting')}
+          </button>
+          <button type="button" className="btn danger" data-testid="team-import-overwrite"
+            onClick={() => { focusFallbackOnClose(); onApply(pending.bundle, true); }}>
+            {t('team.importOverwrite')}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
 /**
  * Team management (v0.3): local team members (team.json) and which bots
@@ -90,11 +153,8 @@ export default function TeamView({ bots, onBack }: Props) {
   // v0.80: portable team bundle — an import whose file conflicts with
   // local data waits here for the user to choose "only what's new" or
   // "overwrite all" (never overwrites silently).
-  const [importPending, setImportPending] = useState<{
-    summary: TeamImportSummaryView;
-    conflicts: TeamImportConflictView[];
-    bundle: TeamBundleView;
-  } | null>(null);
+  const [importPending, setImportPending] = useState<TeamImportPending | null>(null);
+  const importOpenerRef = useRef<HTMLElement | null>(null);
 
   const load = async () => {
     setLoading(true);
@@ -443,7 +503,7 @@ export default function TeamView({ bots, onBack }: Props) {
 
   return (
     <div className="panel">
-      <button className="btn secondary" onClick={onBack}>{t('team.back')}</button>
+      <button className="btn secondary" data-testid="team-view-back" onClick={onBack}>{t('team.back')}</button>
       <h2>{t('team.title')}</h2>
       <p className="hint">{t('team.localNote')}</p>
       {error && (
@@ -504,7 +564,10 @@ export default function TeamView({ bots, onBack }: Props) {
             className="btn secondary"
             data-testid="team-import"
             disabled={busy === 'portable-import'}
-            onClick={() => void doImportTeam()}
+            onClick={(event) => {
+              importOpenerRef.current = event.currentTarget;
+              void doImportTeam();
+            }}
           >
             {t('team.importTeam')}
           </button>
@@ -681,43 +744,12 @@ export default function TeamView({ bots, onBack }: Props) {
         })}
       </section>
       {importPending && (
-        <div className="modal-backdrop" onClick={() => setImportPending(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t('team.importConflictsTitle')}</h2>
-            <p>
-              {t('team.importSummary', {
-                name: importPending.summary.teamName,
-                bots: String(importPending.summary.bots),
-                automations: String(importPending.summary.automations),
-                skills: String(importPending.summary.skills),
-              })}
-            </p>
-            <ul style={{ fontSize: 13, paddingLeft: 20 }}>
-              {importPending.conflicts.map((c, i) => (
-                <li key={i} style={{ marginBottom: 4 }}>{c.detail}</li>
-              ))}
-            </ul>
-            <div className="row" style={{ justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}>
-              <button className="btn secondary" onClick={() => setImportPending(null)}>
-                {t('botForm.cancel')}
-              </button>
-              <button
-                className="btn"
-                data-testid="team-import-keep"
-                onClick={() => void applyImport(importPending.bundle, false)}
-              >
-                {t('team.importKeepExisting')}
-              </button>
-              <button
-                className="btn danger"
-                data-testid="team-import-overwrite"
-                onClick={() => void applyImport(importPending.bundle, true)}
-              >
-                {t('team.importOverwrite')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <TeamImportConflictDialog
+          pending={importPending}
+          opener={importOpenerRef.current}
+          onCancel={() => setImportPending(null)}
+          onApply={(bundle, overwrite) => void applyImport(bundle, overwrite)}
+        />
       )}
       {pendingConfirm && (
         <ConfirmModal

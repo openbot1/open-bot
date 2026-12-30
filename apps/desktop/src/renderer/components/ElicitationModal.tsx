@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -73,11 +73,17 @@ function labelOf(field: ElicitationFieldView): string {
 export default function ElicitationModal({ request, onRespond }: Props) {
   const t = useT();
   const fields = request.mode === 'form' ? request.fields ?? [] : [];
+  const fieldIdPrefix = useId();
   const [values, setValues] = useState<Record<string, unknown>>(() => initialValues(fields));
   const [error, setError] = useState('');
+  const [errorField, setErrorField] = useState<string | null>(null);
 
   const setValue = (name: string, value: unknown) => {
     setValues((prev) => ({ ...prev, [name]: value }));
+    if (errorField === name) {
+      setError('');
+      setErrorField(null);
+    }
   };
 
   const toggleMulti = (field: ElicitationFieldView, option: string) => {
@@ -96,6 +102,7 @@ export default function ElicitationModal({ request, onRespond }: Props) {
         raw === undefined || raw === null || raw === '' || (Array.isArray(raw) && raw.length === 0);
       if (empty) {
         if (field.required) {
+          setErrorField(field.name);
           setError(`${labelOf(field)}: ${t('elicitation.requiredField')}`);
           return;
         }
@@ -104,6 +111,7 @@ export default function ElicitationModal({ request, onRespond }: Props) {
       if (field.type === 'number' || field.type === 'integer') {
         const num = typeof raw === 'number' ? raw : Number(String(raw).trim());
         if (!Number.isFinite(num) || (field.type === 'integer' && !Number.isInteger(num))) {
+          setErrorField(field.name);
           setError(`${labelOf(field)}: ${t('elicitation.invalidNumber')}`);
           return;
         }
@@ -116,6 +124,7 @@ export default function ElicitationModal({ request, onRespond }: Props) {
       }
       if (field.type === 'string-array') {
         if (!Array.isArray(raw) || !raw.every((v) => typeof v === 'string')) {
+          setErrorField(field.name);
           setError(`${labelOf(field)}: ${t('elicitation.invalidValue')}`);
           return;
         }
@@ -125,12 +134,13 @@ export default function ElicitationModal({ request, onRespond }: Props) {
       content[field.name] = raw;
     }
     setError('');
+    setErrorField(null);
     onRespond(request.elicitationId, { action: 'accept', content });
   };
 
   return (
     <div className="approval" role="alert">
-      <h3>{t('elicitation.title')}</h3>
+      <h3 id={`${fieldIdPrefix}-title`}>{t('elicitation.title')}</h3>
       <p className="hint" style={{ margin: '0 0 6px' }}>
         {t('elicitation.fromServer', { server: request.serverName })}
       </p>
@@ -162,70 +172,128 @@ export default function ElicitationModal({ request, onRespond }: Props) {
         </>
       ) : (
         <>
-          {fields.map((field) => (
-            <div key={field.name} style={{ margin: '0 0 10px' }}>
-              <label style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
-                {labelOf(field)}
-                {field.required ? ' *' : ` (${t('elicitation.optional')})`}
-              </label>
-              {field.description && (
-                <p className="hint" style={{ margin: '0 0 4px' }}>{field.description}</p>
-              )}
-              {field.type === 'boolean' ? (
-                <input
-                  type="checkbox"
-                  checked={values[field.name] === true}
-                  onChange={(e) => setValue(field.name, e.target.checked)}
-                />
-              ) : field.type === 'string' && field.enum ? (
-                <select
-                  value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
-                  onChange={(e) => setValue(field.name, e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box' }}
-                >
-                  <option value="">{t('elicitation.selectPlaceholder')}</option>
-                  {field.enum.map((opt) => (
-                    <option key={opt} value={opt}>{opt}</option>
-                  ))}
-                </select>
-              ) : field.type === 'string-array' && field.enum ? (
-                <div className="row wrap">
-                  {field.enum.map((opt) => {
-                    const selected = Array.isArray(values[field.name]) && (values[field.name] as string[]).includes(opt);
-                    return (
-                      <label key={opt} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13 }}>
-                        <input
-                          type="checkbox"
-                          checked={selected}
-                          onChange={() => toggleMulti(field, opt)}
-                        />
-                        {opt}
-                      </label>
-                    );
-                  })}
-                </div>
-              ) : field.type === 'number' || field.type === 'integer' ? (
-                <input
-                  type="number"
-                  step={field.type === 'integer' ? 1 : 'any'}
-                  value={
-                    values[field.name] === undefined ? '' : String(values[field.name] as string | number)
-                  }
-                  onChange={(e) => setValue(field.name, e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box' }}
-                />
-              ) : (
-                <input
-                  type="text"
-                  value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
-                  onChange={(e) => setValue(field.name, e.target.value)}
-                  style={{ width: '100%', boxSizing: 'border-box' }}
-                />
-              )}
-            </div>
-          ))}
+          {fields.map((field, index) => {
+            const fieldId = fieldIdPrefix + '-field-' + index;
+            const labelId = fieldId + '-label';
+            const descriptionId = fieldId + '-description';
+            const errorId = fieldIdPrefix + '-error';
+            const isInvalid = errorField === field.name && error.length > 0;
+            const ariaDescribedBy = [
+              field.description ? descriptionId : null,
+              isInvalid ? errorId : null,
+            ].filter(Boolean).join(' ') || undefined;
+            const fieldLabel = labelOf(field) + (field.required ? ' *' : ' (' + t('elicitation.optional') + ')');
+
+            return (
+              <div key={field.name} style={{ margin: '0 0 10px' }}>
+                {field.type === 'string-array' && field.enum ? (
+                  <>
+                    <p id={labelId} style={{ display: 'block', fontSize: 13, marginBottom: 4 }}>
+                      {fieldLabel}
+                    </p>
+                    {field.description && (
+                      <p id={descriptionId} className="hint" style={{ margin: '0 0 4px' }}>
+                        {field.description}
+                      </p>
+                    )}
+                    <div
+                      className="row wrap"
+                      role="group"
+                      aria-labelledby={labelId}
+                      aria-describedby={ariaDescribedBy}
+                      aria-invalid={isInvalid ? true : undefined}
+                    >
+                      {field.enum.map((opt, optionIndex) => {
+                        const selected = Array.isArray(values[field.name])
+                          && (values[field.name] as string[]).includes(opt);
+                        return (
+                          <label key={opt} style={{ display: 'flex', gap: 4, alignItems: 'center', fontSize: 13 }}>
+                            <input
+                              id={fieldId + '-option-' + optionIndex}
+                              type="checkbox"
+                              checked={selected}
+                              onChange={() => toggleMulti(field, opt)}
+                              aria-describedby={ariaDescribedBy}
+                              aria-invalid={isInvalid ? true : undefined}
+                            />
+                            {opt}
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <label
+                      id={labelId}
+                      htmlFor={fieldId}
+                      style={{ display: 'block', fontSize: 13, marginBottom: 4 }}
+                    >
+                      {fieldLabel}
+                    </label>
+                    {field.description && (
+                      <p id={descriptionId} className="hint" style={{ margin: '0 0 4px' }}>
+                        {field.description}
+                      </p>
+                    )}
+                    {field.type === 'boolean' ? (
+                      <input
+                        id={fieldId}
+                        type="checkbox"
+                        checked={values[field.name] === true}
+                        onChange={(e) => setValue(field.name, e.target.checked)}
+                        aria-describedby={ariaDescribedBy}
+                        aria-invalid={isInvalid ? true : undefined}
+                        aria-required={field.required}
+                      />
+                    ) : field.type === 'string' && field.enum ? (
+                      <select
+                        id={fieldId}
+                        value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
+                        onChange={(e) => setValue(field.name, e.target.value)}
+                        aria-describedby={ariaDescribedBy}
+                        aria-invalid={isInvalid ? true : undefined}
+                        aria-required={field.required}
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      >
+                        <option value="">{t('elicitation.selectPlaceholder')}</option>
+                        {field.enum.map((opt) => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
+                    ) : field.type === 'number' || field.type === 'integer' ? (
+                      <input
+                        id={fieldId}
+                        type="number"
+                        step={field.type === 'integer' ? 1 : 'any'}
+                        value={
+                          values[field.name] === undefined ? '' : String(values[field.name] as string | number)
+                        }
+                        onChange={(e) => setValue(field.name, e.target.value)}
+                        aria-describedby={ariaDescribedBy}
+                        aria-invalid={isInvalid ? true : undefined}
+                        aria-required={field.required}
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      />
+                    ) : (
+                      <input
+                        id={fieldId}
+                        type="text"
+                        value={typeof values[field.name] === 'string' ? (values[field.name] as string) : ''}
+                        onChange={(e) => setValue(field.name, e.target.value)}
+                        aria-describedby={ariaDescribedBy}
+                        aria-invalid={isInvalid ? true : undefined}
+                        aria-required={field.required}
+                        style={{ width: '100%', boxSizing: 'border-box' }}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
           {error && (
-            <p style={{ margin: '0 0 10px', color: '#c0392b', fontSize: 12 }}>{error}</p>
+            <p id={`${fieldIdPrefix}-error`} role="alert" style={{ margin: '0 0 10px', color: '#c0392b', fontSize: 12 }}>{error}</p>
           )}
           <div className="row">
             <button className="btn ok" onClick={submitForm}>{t('elicitation.submit')}</button>

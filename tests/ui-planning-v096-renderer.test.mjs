@@ -213,55 +213,66 @@ test.after(async () => {
   assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 
-test('renderer: dashboard aggregates the mocked sources into cards', { skip: !hasDisplay }, async () => {
-  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
-  await waitFor(bodyHas('Tổng quan'), 10_000, 'dashboard to mount');
+test('renderer: Dashboard aggregates mocked local sources into the operational console', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting Dashboard');
+  await waitFor(bodyHas('Tổng quan'), 10_000, 'Dashboard heading to mount');
   await waitFor(
-    `document.querySelectorAll('[data-testid="dashboard-card"]').length === 9`,
+    `document.querySelectorAll('[data-testid="dashboard-metric"]').length === 5
+      && document.querySelectorAll('[data-testid="dashboard-resource"]').length === 4`,
     15_000,
-    'dashboard cards to load',
+    'five operational metrics and four resource counters to load',
   );
-  // 9 cards: bots, runs, tokens, tool calls, errors, memory, router, Composio, automations.
-  assert.equal(
-    await evalJs(`document.querySelectorAll('[data-testid="dashboard-card"]').length`),
-    9,
-    'dashboard shows 9 cards',
-  );
-  const cards = await evalJs(
-    `[...document.querySelectorAll('[data-testid="dashboard-card"]')].map((c) => c.textContent).join('|')`,
-  );
-  // 2 bots, 2 runs today, 3 tool calls, 1 error, 300 tokens, 12 memory blocks, 2 Composio, 3 automations.
-  for (const [label, value] of [
-    ['Bot', '2'],
-    ['Lượt chạy hôm nay', '2'],
-    ['Lượt gọi tool hôm nay', '3'],
-    ['Lỗi hôm nay', '1'],
-    ['Token ước tính hôm nay', '300'],
-    ['Khối memory', '12'],
-    ['App Composio đã kết nối', '2'],
-    ['Automation', '3'],
-  ]) {
-    assert.ok(cards.includes(label), `card ${label} present`);
-    assert.ok(cards.includes(value), `card ${label} shows ${value}`);
-  }
-  assert.ok(await evalJs(bodyHas('read_file')), 'top tools list names read_file');
-  assert.ok(await evalJs(bodyHas('Bot A')), 'per-bot table lists Bot A');
+
+  const snapshot = await evalJs(`(() => {
+    const metrics = Object.fromEntries([...document.querySelectorAll('[data-testid="dashboard-metric"]')]
+      .map((element) => [element.dataset.metric, element.querySelector('strong')?.textContent.trim()]));
+    const resources = Object.fromEntries([...document.querySelectorAll('[data-testid="dashboard-resource"]')]
+      .map((element) => [element.dataset.resource, element.querySelector('strong')?.textContent.trim()]));
+    return { metrics, resources,
+      tools: document.querySelector('.dashboard-tool-list')?.textContent ?? '',
+      agents: document.querySelector('.dashboard-table')?.textContent ?? '',
+      legacyCards: document.querySelectorAll('.dashboard-card').length };
+  })()`);
+  assert.deepEqual(snapshot.metrics, {
+    bots: '2',
+    runs: '2',
+    tokens: '300',
+    tools: '3',
+    errors: '1',
+  }, 'mocked local events and usage aggregate into the five runtime metrics');
+  assert.deepEqual(snapshot.resources, {
+    memory: '12',
+    router: '0',
+    connected: '2',
+    automations: '3',
+  }, 'resource counters aggregate existing Memory, Router, Composio and automation stores');
+  assert.match(snapshot.tools, /read_file/);
+  assert.match(snapshot.tools, /web_search/);
+  assert.match(snapshot.agents, /Bot A/);
+  assert.match(snapshot.agents, /Bot B/);
+  assert.equal(snapshot.legacyCards, 0, 'the superseded generic KPI card grid is not rendered');
 });
 
-test('renderer: dashboard bot row opens that bot', { skip: !hasDisplay }, async () => {
-  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting DashboardView');
-  await waitFor(bodyHas('Bot B'), 10_000, 'dashboard to mount');
+test('renderer: operational Dashboard bot row opens that bot', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountDashboard()`), true, 'mounting Dashboard');
   await waitFor(
-    `document.querySelectorAll('[data-testid="dashboard-card"]').length === 9`,
+    `document.querySelectorAll('[data-testid="dashboard-metric"]').length === 5
+      && !!document.querySelector('.dashboard-table')`,
     15_000,
-    'dashboard cards to load',
+    'Dashboard operational data to load',
   );
   assert.equal(
-    await evalJs(`(() => { const btns = [...document.querySelectorAll('button')].filter((b) => b.textContent.trim() === 'Bot B'); if (btns.length === 0) return false; btns[0].click(); return true; })()`),
+    await evalJs(`(() => {
+      const button = [...document.querySelectorAll('button.dashboard-bot-link')]
+        .find((element) => element.textContent.includes('Bot B'));
+      if (!button) return false;
+      button.click();
+      return true;
+    })()`),
     true,
-    'clicking the Bot B row button',
+    'clicking Bot B in the per-agent workload table',
   );
-  assert.equal(await evalJs(`window.__lastOpened`), 'bot-b', 'dashboard opens Bot B');
+  assert.equal(await evalJs(`window.__lastOpened`), 'bot-b', 'Dashboard opens Bot B');
 });
 
 test('renderer: seeded stuck plan shows the stuck banner on mount', { skip: !hasDisplay }, async () => {
@@ -288,6 +299,21 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
   await waitFor(bodyHas('Launch v1'), 10_000, 'plan row to appear');
   assert.ok(await evalJs(bodyHas('Research')), 'first step renders');
   assert.ok(await evalJs(bodyHas('0/3')), 'progress starts at 0/3');
+  const initialProgressSemantics = await evalJs(`(() => {
+    const bar = document.querySelector('[data-testid="plan-detail"] [role="progressbar"]');
+    const labelId = bar?.getAttribute('aria-labelledby');
+    const label = labelId ? document.getElementById(labelId) : null;
+    return {
+      role: bar?.getAttribute('role') ?? null,
+      labelId,
+      valueNow: bar?.getAttribute('aria-valuenow') ?? null,
+      labelText: label?.textContent?.trim() ?? '',
+    };
+  })()`);
+  assert.equal(initialProgressSemantics.role, 'progressbar');
+  assert.equal(initialProgressSemantics.labelId, 'plan-progress-summary');
+  assert.equal(initialProgressSemantics.valueNow, '0');
+  assert.ok(initialProgressSemantics.labelText.includes('0/3'), 'visible progress summary names the bar');
   // Dispatch the first step to Bot A.
   assert.equal(await evalJs(setSelectValue('[data-testid="plan-dispatch-bot"]', 'bot-a')), 'ok', 'choosing Bot A');
   assert.equal(
@@ -303,5 +329,30 @@ test('renderer: plan create form -> dispatch -> complete updates progress', { sk
     'clicking complete on the running step',
   );
   await waitFor(bodyHas('1/3'), 10_000, 'progress moves to 1/3');
+  const updatedProgressSemantics = await evalJs(`(() => {
+    const bar = document.querySelector('[data-testid="plan-detail"] [role="progressbar"]');
+    const labelId = bar?.getAttribute('aria-labelledby');
+    const label = labelId ? document.getElementById(labelId) : null;
+    return {
+      labelId,
+      valueNow: bar?.getAttribute('aria-valuenow') ?? null,
+      labelText: label?.textContent?.trim() ?? '',
+    };
+  })()`);
+  assert.equal(updatedProgressSemantics.labelId, 'plan-progress-summary');
+  assert.notEqual(updatedProgressSemantics.valueNow, '0', 'progressbar value updates after completion');
+  assert.ok(updatedProgressSemantics.labelText.includes('1/3'), 'accessible name tracks the visible updated summary');
   assert.ok(await evalJs(bodyHas('xong')), 'completed step shows the done status');
+});
+
+
+test('Plans workspace uses the instrument-panel section language rather than generic cards', () => {
+  const styles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/PlanView.css'), 'utf8');
+  const sectionRule = styles.match(/\.plan-workspace__section,\.plan-workspace__detail\s*\{([^}]+)\}/);
+  assert.ok(sectionRule, 'Plan sections share one visual contract');
+  assert.match(sectionRule[1], /background:\s*transparent/);
+  assert.match(sectionRule[1], /border-top:\s*2px solid var\(--text\)/);
+  assert.match(sectionRule[1], /border-radius:\s*0/);
+  assert.match(styles, /\.plan-workspace__plan-chip\s*\{[^}]*border-bottom:\s*1px solid var\(--border\)/);
+  assert.match(styles, /\.plan-workspace__steps\s*>\s*li\s*\{[^}]*border-bottom:\s*1px solid var\(--border\)/);
 });

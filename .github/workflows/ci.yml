@@ -4,16 +4,31 @@
 
 name: CI
 
+# CI executes untrusted pull-request code; grant only repository read access.
+permissions:
+  contents: read
+
+# Supersede only runs for the same workflow, event, ref AND source SHA.
+# A late retry from an older PR head must never cancel checks for a newer exact head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
 on:
+  # Feature branches receive the authoritative matrix through pull_request.
+  # Keep a separate push matrix only for main to avoid duplicate PR-branch runs.
   push:
-    branches: ["**"]
+    branches: ["main"]
   pull_request:
     branches: ["**"]
+    # Only source/readiness events run the expensive matrix; metadata edits must not
+    # cancel exact-head CI for the same branch.
+    types: [opened, synchronize, reopened, ready_for_review]
 
 jobs:
   build-test:
-    name: build + typecheck + test (ubuntu-latest, shard ${{ matrix.shard }}/8)
-    runs-on: ubuntu-latest
+    name: build + typecheck + test (ubuntu-24.04, shard ${{ matrix.shard }}/8)
+    runs-on: ubuntu-24.04
     timeout-minutes: 330
     strategy:
       # A failed shard must not hide the result of any other shard.
@@ -21,8 +36,21 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4
@@ -54,12 +82,14 @@ jobs:
         run: bash .github/scripts/generate-office-test-fixtures.sh
 
       # Node's native shard selection splits test files, not estimated runtime.
-      # The progress reporter exposes the last started file; it does not rebalance shards.
-      # Split an individually oversized test file or add a reviewed time-balanced manifest
-      # if any one file can still exceed this job's 330-minute limit.
+      # Some CLI end-to-end files spawn the built CLI several times; under CI CPU
+      # contention they can outlast a short default file/test timeout.
+      # Bound each test at five minutes (matching the CLI subprocess cap) while
+      # retaining the 330-minute job cap and all full-suite/platform coverage.
       - name: Test (Linux, under xvfb, eight file shards)
         run: >-
           xvfb-run -a npm test --
+          --test-timeout=300000
           --test-shard=${{ matrix.shard }}/8
           --test-reporter=spec
           --test-reporter=./scripts/ci/test-file-progress-reporter.mjs
@@ -74,8 +104,21 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
-      - name: Checkout
+      - name: Checkout exact PR/source head
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify exact pull request source revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR/source head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+
 
       - name: Setup Node.js 24
         uses: actions/setup-node@v4

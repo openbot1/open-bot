@@ -28,19 +28,24 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 9900 + (process.pid % 200);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-group-view-v073-'));
+const userDataDir = path.join(tmpDir, 'electron-profile');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
+let cdpPort = null;
 let ws = null;
 let nextId = 1;
 const pending = new Map();
@@ -88,26 +93,53 @@ function attachWs(pageUrl) {
 }
 
 async function connectCdp() {
-  // v0.85: 60s, not 30s — a cold Electron under full-suite load
-  // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let lastTargets = [];
+  let lastFetchError = null;
   while (Date.now() < deadline) {
-    try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
-    } catch {
-      // DevTools not up yet.
+    if (childSpawnError || childExit) break;
+    const port = cdpPort ?? readDevToolsPort(userDataDir);
+    if (port === null) {
+      lastFetchError = 'DevToolsActivePort not published yet';
+    } else {
+      cdpPort = port;
+      try {
+        const response = await fetch('http://127.0.0.1:' + port + '/json/list');
+        if (!response.ok) {
+          lastFetchError = 'HTTP ' + response.status;
+        } else {
+          const list = await response.json();
+          lastTargets = Array.isArray(list)
+            ? list.slice(0, 8).map((target) => ({ type: target.type, url: target.url }))
+            : [];
+          const main = Array.isArray(list)
+            ? list.find((target) => target.type === 'page' && target.url.includes('harness.html'))
+            : null;
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      } catch (error) {
+        lastFetchError = error.name + ': ' + error.message;
+      }
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  if (!pageUrl) {
+    const exit = childExit ? JSON.stringify(childExit) : 'still-running';
+    const stderrTail = childStderr.trim().slice(-3000) || '<empty>';
+    throw new Error(
+      'CDP page target (harness.html) did not appear in ' + (CDP_DEADLINE_MS / 1000) + 's; ' +
+      'port=' + (cdpPort ?? 'not-published') + '; pid=' + (child?.pid ?? 'unknown') + '; ' +
+      'spawnError=' + (childSpawnError ?? 'none') + '; exit=' + exit + '; ' +
+      'lastFetchError=' + (lastFetchError ?? 'none') + '; ' +
+      'targets=' + JSON.stringify(lastTargets) + '; stderrTail=' + stderrTail,
+    );
+  }
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
   while (Date.now() < mountDeadline) {
-    const ok = await evalJs(`typeof window.__mountGroup === 'function'`);
+    const ok = await evalJs('typeof window.__mountGroup === "function"');
     if (ok) return;
     await sleep(500);
   }
@@ -145,13 +177,60 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(userDataDir, { recursive: true });
+  fs.rmSync(path.join(userDataDir, 'DevToolsActivePort'), { force: true });
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
+  cdpPort = null;
+  child = spawn(ELECTRON, [
+    tmpDir,
+    '--no-sandbox',
+    '--remote-debugging-port=0',
+    '--user-data-dir=' + userDataDir,
+  ], {
     cwd: tmpDir,
+    detached: process.platform !== 'win32',
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => {
+    childSpawnError = error.name + ': ' + error.message;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
+}
+
+function waitForExit(proc, timeoutMs) {
+  if (proc.exitCode !== null || proc.signalCode !== null) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const onExit = () => {
+      clearTimeout(timer);
+      resolve(true);
+    };
+    const timer = setTimeout(() => {
+      proc.removeListener('exit', onExit);
+      resolve(false);
+    }, timeoutMs);
+    proc.once('exit', onExit);
+    if (proc.exitCode !== null || proc.signalCode !== null) onExit();
+  });
+}
+
+function signalAppProcessTree(proc, signal) {
+  if (!proc || proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return;
+  try {
+    if (process.platform === 'win32') process.kill(proc.pid, signal);
+    else process.kill(-proc.pid, signal);
+  } catch {
+    try { proc.kill(signal); } catch { /* process may already be gone */ }
+  }
 }
 
 async function quitApp() {
@@ -160,9 +239,11 @@ async function quitApp() {
   if (!child) return;
   const proc = child;
   child = null;
-  const exited = new Promise((resolve) => proc.once('exit', resolve));
-  proc.kill('SIGTERM');
-  await Promise.race([exited, sleep(5000).then(() => proc.kill('SIGKILL'))]);
+  signalAppProcessTree(proc, 'SIGTERM');
+  if (!(await waitForExit(proc, 5_000))) {
+    signalAppProcessTree(proc, 'SIGKILL');
+    await waitForExit(proc, 5_000);
+  }
 }
 
 async function waitFor(expression, timeoutMs, label) {

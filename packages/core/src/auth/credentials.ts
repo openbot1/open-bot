@@ -55,22 +55,68 @@ export interface CredentialMigrationReport {
  *  - 'session' keys starting with 'api-key-' -> 'provider' namespace
  *    (prefix stripped). An API key must never sit next to sessions.
  *
- * When the destination already holds the same key, the source entry
- * is left untouched and reported in `skipped` (never overwrite a
- * secret silently — the host decides which one is real).
+ * A conflicting or unverifiable destination leaves the source intact
+ * for operator review. Even a matching active/session-only value is not
+ * enough: the destination must be confirmed durable before source deletion.
  */
 export function migrateCredentials(vault: Vault): CredentialMigrationReport {
+  // This helper is safe to call defensively, even outside desktop bootstrap:
+  // NO_STORAGE is process-lifetime memory only, so moving credentials here
+  // would create a destination that disappears on restart. Leave every source
+  // untouched and report the outstanding namespace findings instead.
+  if (vault.isNoStorage()) {
+    return {
+      moved: [],
+      skipped: auditCredentialNamespaces(vault).map((finding) => `${finding} (NO_STORAGE enabled; deferred)`),
+    };
+  }
+
   const moved: CredentialMigrationMove[] = [];
   const skipped: string[] = [];
 
   const move = (fromNs: string, toNs: string, fromKey: string, toKey: string): void => {
     const value = vault.getSecret(fromNs, fromKey);
     if (value === null) return;
-    if (vault.hasSecret(toNs, toKey)) {
-      skipped.push(`${fromNs}:${fromKey} (đích ${toNs}:${toKey} đã có)`);
+
+    // Namespace relocation must not silently turn a session-only credential
+    // into a durable one. Only move a source that is itself persisted and
+    // whose active value still agrees with that persisted value.
+    const durableSource = vault.getDurableSecret(fromNs, fromKey);
+    if (durableSource === null) {
+      skipped.push(`${fromNs}:${fromKey} (nguồn chỉ tồn tại trong phiên; không ghi bền vững)`);
       return;
     }
-    vault.setSecret(toNs, toKey, value);
+    if (durableSource !== value) {
+      skipped.push(`${fromNs}:${fromKey} (nguồn phiên khác với giá trị bền vững)`);
+      return;
+    }
+
+    // A session-only or NO_STORAGE shadow is not a durable destination.
+    // Never delete the source merely because hasSecret()/getSecret() sees
+    // an in-memory value. Keep conflicts untouched for operator review.
+    const existing = vault.getSecret(toNs, toKey);
+    if (existing !== null && existing !== value) {
+      skipped.push(`${fromNs}:${fromKey} (đích ${toNs}:${toKey} đã có giá trị khác)`);
+      return;
+    }
+
+    const durableExisting = vault.getDurableSecret(toNs, toKey);
+    if (durableExisting !== null && durableExisting !== value) {
+      skipped.push(`${fromNs}:${fromKey} (đích ${toNs}:${toKey} có giá trị bền vững khác)`);
+      return;
+    }
+
+    // Promote a matching session-only value, or create the destination.
+    // setSecret throws on refusal/write failure; source deletion is only
+    // allowed after a disk reload confirms the exact same plaintext.
+    if (durableExisting === null) {
+      vault.setSecret(toNs, toKey, value);
+    }
+    if (vault.getDurableSecret(toNs, toKey) !== value) {
+      skipped.push(`${fromNs}:${fromKey} (đích ${toNs}:${toKey} chưa xác minh được dữ liệu bền vững)`);
+      return;
+    }
+
     vault.deleteSecret(fromNs, fromKey);
     moved.push({ fromNamespace: fromNs, toNamespace: toNs, key: fromKey });
   };

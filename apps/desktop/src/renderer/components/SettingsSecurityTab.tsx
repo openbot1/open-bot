@@ -10,7 +10,9 @@
 import type { SettingsSectionId } from './settings/settingsTabs';
 import type { SettingsShared } from './settings/settingsShared';
 import CrashReportsSection from './CrashReportsSection';
+import { shortId } from './shortId';
 import RiskSettingsSection from './RiskSettingsSection';
+import { redactDisplayValue } from './settingsChildErrorRedaction';
 
 interface Props {
   s: SettingsShared;
@@ -24,6 +26,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
     authLoading, authError, reloadAuth,
     signOutProvider, oauthProviders, oauthClientId, setOAuthClientId,
     oauthClientSecret, setOAuthClientSecret, oauthBusy, startOAuth, oauthMessage,
+    browserEgressStatus, browserEgressLoading, browserEgressError, reloadBrowserEgress,
     vaultSecrets, vaultStorageStatus, deleteVaultKey, noStorage, changeNoStorage,
     noStorageLoading, noStorageError, reloadNoStorage,
     vaultLoading, vaultError, reloadVault,
@@ -46,7 +49,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {authError && (
             <>
-              <p className="error">{authError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="auth-load-error">{authError}</p>
               <button className="btn secondary" data-testid="auth-retry" onClick={() => void reloadAuth()}>
                 {t('settings.retry')}
               </button>
@@ -61,7 +64,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
                 placeholder={t('settings.authDisplayNamePlaceholder')}
                 onChange={(e) => setProfileName(e.target.value)}
               />
-              <p className="hint">{t('settings.authUserId', { userId: profile.userId })}</p>
+              <p className="hint">{t('settings.authUserId', { userId: shortId(profile.userId) })}</p>
               <button className="btn secondary" onClick={() => void saveProfileName()}>
                 {t('settings.authSaveName')}
               </button>
@@ -117,6 +120,37 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
         </section>
       )}
 
+      {show('browserEgress') && (
+        <section data-section="browserEgress" className="card" data-testid="browser-egress-section">
+          <h3>{t('settings.browserEgressTitle')}</h3>
+          <p className="hint">{t('settings.browserEgressIntro')}</p>
+          {browserEgressLoading && (
+            <p className="hint" data-testid="browser-egress-loading" role="status">
+              {t('settings.browserEgressLoading')}
+            </p>
+          )}
+          {browserEgressError && (
+            <>
+              <p className="error" role="alert" data-testid="browser-egress-load-error">{browserEgressError}</p>
+              <button className="btn secondary" data-testid="browser-egress-retry" onClick={() => void reloadBrowserEgress()}>
+                {t('settings.retry')}
+              </button>
+            </>
+          )}
+          {!browserEgressLoading && !browserEgressError && browserEgressStatus && (
+            <p
+              className={browserEgressStatus.available ? 'success' : 'hint'}
+              data-testid="browser-egress-disabled"
+              role="status"
+            >
+              {browserEgressStatus.available
+                ? t('settings.browserEgressAvailable')
+                : t('settings.browserEgressDisabled')}
+            </p>
+          )}
+        </section>
+      )}
+
       {show('vault') && (
         <section data-section="vault" className="card">
           <h3>{t('settings.vaultTitle')}</h3>
@@ -159,6 +193,18 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
               {t('settings.vaultStorageUnavailable')}
             </p>
           )}
+          {vaultStorageStatus?.credentialMigration?.status === 'deferred' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="hint" role="status" data-testid="vault-credential-migration-pending">
+                {t('settings.vaultCredentialMigrationDeferred', { count: vaultStorageStatus.credentialMigration.pendingCount })}
+              </p>
+          )}
+          {vaultStorageStatus?.credentialMigration?.status === 'attention' &&
+            (vaultStorageStatus.credentialMigration.pendingCount ?? 0) > 0 && (
+              <p className="error" role="alert" data-testid="vault-credential-migration-attention">
+                {t('settings.vaultCredentialMigrationAttention', { count: vaultStorageStatus.credentialMigration.pendingCount })}
+              </p>
+          )}
           {/* v0.68c: the Vault used to show "empty" while its list was
               still loading, and a failed load looked exactly like an
               empty vault — loading and error + retry are explicit now. */}
@@ -167,7 +213,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {vaultError && (
             <>
-              <p className="error">{vaultError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="vault-load-error">{vaultError}</p>
               <button className="btn secondary" data-testid="vault-retry" onClick={() => void reloadVault()}>
                 {t('settings.retry')}
               </button>
@@ -200,7 +246,7 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
           )}
           {noStorageError && (
             <>
-              <p className="error">{noStorageError}</p>
+              <p className="error" role="alert" aria-atomic="true" data-testid="nostorage-load-error">{noStorageError}</p>
               <button className="btn secondary" data-testid="nostorage-retry" onClick={() => void reloadNoStorage()}>
                 {t('settings.retry')}
               </button>
@@ -222,12 +268,12 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
         <section data-section="onePassword" className="card" data-testid="onepassword-section">
           <h3>{t('settings.onePasswordTitle')}</h3>
           <p className="hint">{t('settings.onePasswordIntro')}</p>
-          {onePasswordError && <p className="error">{onePasswordError}</p>}
+          {onePasswordError && <p className="error" role="alert" aria-atomic="true" data-testid="onepassword-load-error">{onePasswordError}</p>}
           {/* v0.68c: a failed status load used to read "Signed out"
               in the status line (the error only showed above it), and
               the Check button was disabled while the status was null,
               so the load could not be retried from here at all. */}
-          <p data-testid="onepassword-status">
+          <p data-testid="onepassword-status" aria-hidden={Boolean(onePasswordError && !onePasswordStatus)}>
             {!onePasswordStatus && !onePasswordError
               ? t('settings.onePasswordChecking')
               : !onePasswordStatus
@@ -237,8 +283,8 @@ export default function SettingsSecurityTab({ s, onlySections }: Props) {
                   : onePasswordStatus?.state === 'signed-in'
                     ? t('settings.onePasswordSignedIn', { accounts: onePasswordStatus.accounts.join(', ') })
                     : onePasswordStatus?.state === 'unavailable'
-                      ? `${t('settings.onePasswordUnavailable')}${onePasswordStatus.reason ? ` — ${onePasswordStatus.reason}` : ''}`
-                      : `${t('settings.onePasswordSignedOut')}${onePasswordStatus?.reason ? ` — ${onePasswordStatus.reason}` : ''}`}
+                      ? `${t('settings.onePasswordUnavailable')}${onePasswordStatus.reason ? ` — ${redactDisplayValue(onePasswordStatus.reason) as string}` : ''}`
+                      : `${t('settings.onePasswordSignedOut')}${onePasswordStatus?.reason ? ` — ${redactDisplayValue(onePasswordStatus.reason) as string}` : ''}`}
           </p>
           {onePasswordStatus?.cliVersion && (
             <p className="hint">{t('settings.onePasswordCliVersion', { version: onePasswordStatus.cliVersion })}</p>

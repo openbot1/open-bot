@@ -11,7 +11,7 @@ import { getLocale, subscribeLocale, tFor, type TranslateVars } from './index';
 export type TFunction = (key: string, vars?: TranslateVars) => string;
 
 export function useLocale(): string {
-  return useSyncExternalStore(subscribeLocale, getLocale);
+  return useSyncExternalStore(subscribeLocale, getLocale, getLocale);
 }
 
 export function useT(): TFunction {

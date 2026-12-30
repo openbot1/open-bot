@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { InterruptDecisionView, InterruptRequestView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -26,16 +26,21 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
   const t = useT();
   const [answer, setAnswer] = useState('');
   const [showReply, setShowReply] = useState(false);
+  const headingId = useId();
+  const requestLineId = useId();
+  const questionId = useId();
+  const replyRegionId = useId();
+  const descriptionIds = request.question ? `${requestLineId} ${questionId}` : requestLineId;
   const toolName = request.toolCall?.name ?? '';
   const botLabel = botName ?? request.botId;
 
   return (
-    <div className="approval" role="alert">
-      <h3>{t('interrupt.title')}</h3>
-      <p style={{ margin: '0 0 4px' }}>
+    <div className="approval" role="alert" aria-labelledby={headingId} aria-describedby={descriptionIds}>
+      <h3 id={headingId}>{t('interrupt.title')}</h3>
+      <p id={requestLineId} style={{ margin: '0 0 4px' }}>
         {t('interrupt.requestLine', { bot: botLabel, step: request.stepIndex + 1 })}
       </p>
-      {request.question && <p className="hint" style={{ margin: '0 0 6px' }}>{request.question}</p>}
+      {request.question && <p id={questionId} className="hint" style={{ margin: '0 0 6px' }}>{request.question}</p>}
       {toolName && (
         <p style={{ margin: '0 0 10px', fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all' }}>
           <strong>{t('interrupt.toolLabel')}: </strong>
@@ -46,7 +51,7 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
         <button className="btn ok" onClick={() => onRespond(request.requestId, { action: 'continue' })}>
           {t('interrupt.continue')}
         </button>
-        <button className="btn" onClick={() => setShowReply((v) => !v)}>
+        <button className="btn" aria-expanded={showReply} aria-controls={replyRegionId} onClick={() => setShowReply((v) => !v)}>
           {t('interrupt.replyAndContinue')}
         </button>
         {toolName && (
@@ -61,13 +66,14 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
           {t('interrupt.cancelRun')}
         </button>
       </div>
-      {showReply && (
-        <div style={{ marginTop: 10 }}>
+      <div id={replyRegionId} hidden={!showReply} style={{ marginTop: 10 }}>
           <textarea
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             rows={3}
             placeholder={t('interrupt.replyPlaceholder')}
+            aria-label={t('interrupt.replyPlaceholder')}
+            aria-describedby={request.question ? questionId : requestLineId}
             style={{ width: '100%', boxSizing: 'border-box', fontSize: 13, margin: '0 0 10px' }}
           />
           <button
@@ -77,8 +83,7 @@ export default function InterruptCard({ request, botName, onRespond }: Props) {
           >
             {t('interrupt.sendReply')}
           </button>
-        </div>
-      )}
+      </div>
       <p className="hint" style={{ margin: '8px 0 0' }}>{t('interrupt.timeoutHint')}</p>
     </div>
   );

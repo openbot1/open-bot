@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# The preceding Linux test-dependencies step installs LibreOffice Writer.
+# Generate the two-page PDF with ReportLab; no system office suite is required.
 # Keep generator Python packages isolated from the runner's system Python.
 venv="${RUNNER_TEMP:-/tmp}/open-bot-office-fixtures"
 python -m venv "$venv"
 "$venv/bin/python" -m pip install --disable-pip-version-check --no-cache-dir \
   "openpyxl==3.1.5" \
-  "Pillow==11.0.0" \
+  "Pillow==13.0.0" \
   "pikepdf==9.5.2" \
-  "msoffcrypto-tool==5.4.2"
+  "msoffcrypto-tool==5.4.2" \
+  "reportlab==5.2.0"
 
 "$venv/bin/python" tests/fixtures/gen-office-v087.py
 

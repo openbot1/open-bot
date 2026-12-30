@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
+import { useModalFocus } from './useModalFocus';
 import type { AgentTemplateLike, BotConfigLike, ProviderRailView } from '../types';
 import ModelPicker from './ModelPicker';
 import ComputerStatusPanel from './ComputerStatusPanel';
@@ -11,10 +12,18 @@ interface Props {
   onCancel: () => void;
   /** Jump to Settings → Engines (passed by App; without it the rail still works, just without the link). */
   onOpenEngines?: () => void;
+  opener?: HTMLElement | null;
 }
 
-export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Props) {
+export default function BotForm({ initial, onSave, onCancel, onOpenEngines, opener }: Props) {
   const t = useT();
+  const dialogTitleId = useId();
+  const { dialogRef } = useModalFocus({
+    fallbackTestId: 'workspace-new-agent',
+    onEscape: onCancel,
+    opener,
+    reopenOpenerDisclosure: true,
+  });
   const [name, setName] = useState(initial?.name ?? '');
   // v0.77 (UI parity §3.3): short description — shown under the bot
   // name in the sidebar so bots are recognisable beyond name/model.
@@ -138,8 +147,10 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
 
   return (
     <div className="modal-backdrop" onClick={onCancel}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{initial ? t('botForm.editTitle') : t('botForm.createTitle')}</h2>
+      <div ref={dialogRef} className="modal" role="dialog" aria-modal="true"
+        aria-labelledby={dialogTitleId} data-testid="bot-form-dialog" tabIndex={-1}
+        onClick={(e) => e.stopPropagation()}>
+        <h2 id={dialogTitleId}>{initial ? t('botForm.editTitle') : t('botForm.createTitle')}</h2>
 
         {!initial && templates.length > 0 && (
           <div className="field">
@@ -344,8 +355,8 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines }: Pr
 
         {error && <p className="error">{error}</p>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button className="btn secondary" onClick={onCancel}>{t('botForm.cancel')}</button>
-          <button className="btn" onClick={submit} disabled={saving}>{saving ? t('botForm.saving') : t('botForm.save')}</button>
+          <button type="button" className="btn secondary" data-testid="bot-form-cancel" onClick={onCancel}>{t('botForm.cancel')}</button>
+          <button type="button" className="btn" onClick={submit} disabled={saving}>{saving ? t('botForm.saving') : t('botForm.save')}</button>
         </div>
       </div>
     </div>

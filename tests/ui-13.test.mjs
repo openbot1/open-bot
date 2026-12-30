@@ -28,6 +28,7 @@
  * (also run tests/i18n.test.mjs — the new keys must exist in vi+en.)
  */
 import test from 'node:test';
+import { redactDisplayValue, REDACTED_DISPLAY_VALUE } from '../apps/desktop/src/renderer/components/displayValueRedaction.ts';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -73,6 +74,9 @@ const automationsSrc = read(path.join(renderer, 'components/AutomationsView.tsx'
 const bannerSrc = read(path.join(renderer, 'components/AppErrorBanner.tsx'));
 const a2aAlertSrc = read(path.join(renderer, 'components/A2aPersistAlert.tsx'));
 const cssSrc = read(path.join(renderer, 'styles.css'));
+const allLocaleSources = ['en', 'vi', 'es', 'fr', 'ja', 'zh'].map((locale) =>
+  read(path.join(renderer, 'i18n', 'locales', `${locale}.json`)),
+);
 const mainSrc = read(path.join(repo, 'apps/desktop/src/main/main.ts'));
 const botFormSrc = read(path.join(renderer, 'components/BotForm.tsx'));
 const coreTypesSrc = read(path.join(repo, 'packages/core/src/types.ts'));
@@ -207,25 +211,33 @@ test('theme: appearance is a real Settings section (tab + search)', () => {
   assert.deepEqual(filterSections('dark'), ['appearance'], 'search "dark" must find the theme section');
 });
 
-// --- nav menu ---------------------------------------------------------------
+// --- persistent workbench navigation ---------------------------------------
 
-test('nav menu: Sidebar collapses the 10 bottom buttons into one menu', () => {
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'menu toggle button must exist');
-  assert.ok(sidebarSrc.includes('data-testid="sidebar-nav-dropdown"'), 'dropdown must exist');
-  assert.ok(sidebarSrc.includes('data-nav-key'), 'dropdown rows must carry data-nav-key');
-  assert.ok(sidebarSrc.includes('navItems'), 'destinations must be one data list, not 10 loose buttons');
+test('workbench: persistent destinations, separate agent/conversation lists and a native tool directory', () => {
+  assert.ok(sidebarSrc.includes('data-workspace-nav'), 'primary workspace destinations must remain visible');
+  assert.ok(sidebarSrc.includes('workspace-agents'), 'agent list stays distinct');
+  assert.ok(sidebarSrc.includes('workspace-conversations'), 'conversation list stays distinct');
+  assert.ok(sidebarSrc.includes('data-testid="bot-search"'), 'agent list remains searchable');
+  assert.ok(sidebarSrc.includes('data-testid="thread-search"'), 'conversation list remains searchable');
+  assert.ok(sidebarSrc.includes('<details className="workspace-tools"'), 'tools directory is a native disclosure');
+  assert.ok(sidebarSrc.includes('workspace-tool-groups'), 'tool destinations are grouped by task');
+  assert.ok(sidebarSrc.includes('data-testid="workspace-tools-toggle"'), 'the native disclosure uses the current workspace selector');
+  assert.ok(!sidebarSrc.includes('data-testid="sidebar-nav-menu"'), 'the retired menu selector is not present');
+  assert.ok(sidebarSrc.includes('data-testid="bot-select"'), 'agent avatar selection has a stable button selector');
+  assert.ok(sidebarSrc.includes('data-testid="bot-description"'), 'agent descriptions remain visible in the agent list');
+  assert.ok(sidebarSrc.includes('aria-controls="workspace-sidebar-scroll"'), 'collapse control names its scroll region');
+  assert.ok(sidebarSrc.includes('data-nav-key'), 'destination rows retain stable keys');
+  assert.ok(!sidebarSrc.includes('navGroupMain') && !sidebarSrc.includes('navGroupExplore') && !sidebarSrc.includes('navGroupAdvanced'), 'rejected Main/Explore/Advanced model is removed');
+  assert.ok(!sidebarSrc.includes('role="menu"') && !sidebarSrc.includes('aria-haspopup="menu"'), 'tool directory is not misrepresented as an ARIA menu');
   for (const key of ['marketplace', 'mcp', 'a2a', 'team', 'group', 'skills', 'tools', 'connected-apps', 'automations', 'settings']) {
-    assert.ok(sidebarSrc.includes(`key: '${key}'`), `nav menu must list ${key}`);
+    assert.ok(sidebarSrc.includes(`key: '${key}'`), `workspace must retain ${key}`);
   }
-  assert.ok(!sidebarSrc.includes('data-testid="nav-tools"'), 'the old loose Tools button (nav-tools) must be gone');
-  assert.ok(sidebarSrc.includes("t('sidebar.navMenu')"), 'menu button uses the i18n label');
-  assert.ok(sidebarSrc.includes("if (e.key === 'Escape')"), 'Esc must close the menu');
-  assert.ok(sidebarSrc.includes('sidebar-nav-overlay'), 'a click-outside overlay must close the menu');
-  assert.ok(sidebarSrc.includes("title={navOpen ? t('sidebar.navMenuClose') : t('sidebar.navMenu')}"), 'menu button title must follow open/closed state');
-  assert.ok(cssSrc.includes('.sidebar-nav-overlay'), 'overlay needs its CSS');
-  assert.ok(automationsSrc.includes('setCronFields({ ...CRON_DEFAULT_FIELDS'), 'creating an automation must reset the cron builder to the default');
+  assert.ok(cssSrc.includes('.workspace-sidebar'), 'workspace shell has its own layout');
+  assert.ok(cssSrc.includes('.workspace-tool-group'), 'functional destination groups have dedicated styling');
+  assert.ok(!cssSrc.includes('.sidebar-nav-dropdown'), 'retired grouped dropdown styling is removed');
+  assert.ok(!cssSrc.includes('.nav-group-label'), 'retired group labels are removed');
 });
-
+ 
 // --- delete-bot modal --------------------------------------------------------
 
 test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
@@ -233,6 +245,44 @@ test('delete bot: window.confirm is gone; the in-app modal confirms', () => {
   assert.ok(appSrc.includes('deleteBotTarget'), 'App must track the bot awaiting delete confirmation');
   assert.ok(appSrc.includes('data-testid="delete-bot-modal"'), 'delete modal must be testable');
   assert.ok(appSrc.includes('data-testid="delete-bot-confirm"'), 'delete confirm button must be testable');
+  assert.ok(appSrc.includes('aria-modal="true"'), 'delete confirmation is a modal dialog');
+  assert.ok(appSrc.includes('aria-labelledby={deleteBotTitleId}'), 'visible title labels the delete dialog');
+  assert.ok(appSrc.includes('aria-describedby={deleteBotDescriptionId}'), 'visible message describes the delete dialog');
+  assert.ok(appSrc.includes("cancelButton?.focus()"), 'initial focus defaults to Cancel');
+  assert.ok(appSrc.includes('element.tabIndex >= 0'), 'negative tabindex controls are excluded from Tab traversal');
+  assert.ok(appSrc.includes("getComputedStyle(element).visibility === 'visible'"), 'hidden and collapsed controls are excluded');
+  assert.ok(appSrc.includes("!element.closest('[inert], [aria-hidden=\"true\"], [aria-disabled=\"true\"]')"), 'aria-disabled ancestor controls are excluded');
+
+  assert.ok(appSrc.includes("event.key !== 'Tab' || event.defaultPrevented"), 'delete dialog contains keyboard focus without competing with an owner');
+  assert.ok(appSrc.includes('const canRestoreFocus = (element: HTMLElement): boolean =>'), 'focus restoration validates the opener');
+  assert.ok(appSrc.includes('!element.matches(\':disabled, [hidden], [aria-disabled="true"]\')'), 'disabled and hidden openers are rejected');
+  assert.ok(appSrc.includes('if (document.activeElement === opener) return;'), 'focus fallback runs if restoring the opener fails');
+  const focusLifecycle = appSrc.slice(
+    appSrc.indexOf('// v1.14: the root delete-bot alertdialog'),
+    appSrc.indexOf('// v0.62 (UI-13): global shortcuts'),
+  );
+  assert.ok(focusLifecycle.includes('if (opener && canRestoreFocus(opener))'), 'only a usable opener is restored on cancel');
+  assert.match(
+    focusLifecycle,
+    /if \(opener && canRestoreFocus\(opener\)\) \{\s*opener\.focus\(\);\s*if \(document\.activeElement === opener\) return;\s*\}\s*document\.querySelector<HTMLButtonElement>\('\[data-testid="workspace-new-agent"\]'\)\?\.focus\(\);/,
+    'unavailable opener falls through to the stable create-bot focus target',
+  );
+  assert.ok(!focusLifecycle.includes('deleteBotOpenerRef.current = null'), 'StrictMode effect cleanup does not clear the opener');
+  assert.ok(
+    appSrc.includes('deleteBotOpenerRef.current = null;\n    setDeleteBotTarget(null);'),
+    'the successful delete path selects the stable fallback before closing',
+  );
+  assert.ok(sidebarSrc.includes('data-testid="workspace-new-agent"'), 'the stable Sidebar create action is focusable and testable');
+  assert.ok(appSrc.includes('ref={deleteBotDialogRef}'), 'the focus trap owns the alertdialog node');
+  assert.ok(appSrc.includes('data-testid="delete-bot-cancel"'), 'Cancel receives initial focus');
+  assert.ok(focusLifecycle.includes("window.addEventListener('keydown', onKey);"), 'the Tab trap runs after target handlers can prevent the event');
+  assert.ok(focusLifecycle.includes("window.removeEventListener('keydown', onKey);"), 'the Tab listener is cleaned up');
+  assert.match(
+    sidebarSrc,
+    /const opener = event\.currentTarget;\s*const disclosure = opener\.closest<HTMLDetailsElement>\('details\.workspace-agent-actions'\);\s*if \(disclosure\) disclosure\.open = false;\s*onDelete\(bot, opener\);/,
+    'the exact Delete opener is captured, its disclosure is closed, and the opener is passed to the owner before the dialog mounts',
+  );
+  assert.ok(sidebarSrc.includes('data-testid="workspace-new-agent"'), 'the stable New agent action is the fallback focus target');
   assert.ok(appSrc.includes("t('app.deleteBotTitle')"), 'modal uses the i18n title');
   assert.ok(appSrc.includes("t('app.deleteBotConfirm'"), 'modal reuses the existing confirm body text');
   assert.ok(appSrc.includes('confirmDeleteBot'), 'the real delete runs from the modal confirm');
@@ -263,6 +313,10 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(appSrc.includes('externalInsert={composerInsert}'), 'App must pass palette inserts to ChatView');
   assert.ok(chatSrc.includes('externalInsert'), 'ChatView must accept the insert prop');
   assert.ok(chatSrc.includes('appliedInsertNonceRef'), 'ChatView must apply each insert exactly once');
+  assert.ok(chatSrc.includes('onExternalInsertApplied?.(externalInsert.nonce)'), 'ChatView clears a consumed palette insertion so remounts cannot replay it');
+  assert.ok(chatSrc.includes('externalInsert, onExternalInsertApplied }: Props'), 'ChatView consumes the App callback as a declared prop');
+  assert.ok(chatSrc.includes('document.activeElement !== document.body && document.activeElement !== textarea'), 'deferred composer focus must not steal focus from a dialog or another active control');
+  assert.ok(appSrc.includes('onExternalInsertApplied={(nonce) =>'), 'App retires the exact composer insertion after ChatView consumes it');
   // Regression guard (UI-13 smoke found it): a hook after the
   // `if (!bot)` early return changes the hook count between the
   // bot=null render (bots loading) and the bot-selected render, and
@@ -273,12 +327,28 @@ test('shortcuts: Cmd/Ctrl+K toggles the palette; Esc closes the topmost layer', 
   assert.ok(earlyReturnAt !== -1 && insertEffectAt !== -1 && insertEffectAt < earlyReturnAt, 'the externalInsert effect must be above the early return');
   assert.ok(paletteSrc.includes('data-testid="command-palette"'), 'palette must be testable');
   assert.ok(paletteSrc.includes('data-testid="command-palette-input"'), 'palette input must be testable');
+  assert.ok(paletteSrc.includes('aria-modal="true"'), 'palette is announced as a modal dialog');
+  assert.ok(paletteSrc.includes('role="combobox"'), 'palette search has combobox semantics');
+  assert.ok(paletteSrc.includes('role="listbox"'), 'palette results expose a listbox');
+  assert.ok(paletteSrc.includes('aria-activedescendant'), 'active option is announced from the focused query');
+  assert.ok(paletteSrc.includes('previousFocusRef'), 'closing palette restores prior focus');
+  assert.match(
+    paletteSrc,
+    /useLayoutEffect\(\(\) => \{\s*const activeElement = document\.activeElement;[\s\S]*?return \(\) => \{\s*const previous = previousFocusRef\.current;[\s\S]*?previous\.focus\(\);[\s\S]*?\};\s*\}, \[\]\);/,
+    'palette captures and restores nested-overlay focus synchronously before paint',
+  );
+  assert.ok(cssSrc.includes('.command-palette-backdrop'), 'palette has a dedicated visual surface');
+  assert.ok(chatSrc.includes('data-testid="chat-starter-prompts"'), 'empty Chat offers optional starter prompts');
+  for (const key of ['workspace.starterPrompts', 'workspace.starterPromptPlan', 'workspace.starterPromptReview', 'workspace.starterPromptSummarize']) {
+    assert.ok(allLocaleSources.every((locale) => locale.includes(key)), key + ' is localized in all app locales');
+  }
   assert.ok(paletteSrc.includes('listSlashCommands'), 'palette loads slash commands from the registry');
   assert.ok(paletteSrc.includes("t('palette.bots')"), 'palette groups bots');
   assert.ok(paletteSrc.includes("t('palette.commands')"), 'palette groups slash commands');
   assert.ok(paletteSrc.includes("t('palette.views')"), 'palette groups screens');
-  assert.ok(paletteSrc.includes("e.key === 'ArrowDown'"), 'palette supports arrow navigation');
-  assert.ok(paletteSrc.includes("e.key === 'Enter'"), 'palette runs the active row on Enter');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowDown'"), 'palette supports ArrowDown navigation');
+  assert.ok(paletteSrc.includes("event.key === 'ArrowUp'"), 'palette supports ArrowUp navigation');
+  assert.ok(paletteSrc.includes("event.key === 'Enter'"), 'palette runs the active row on Enter');
   assert.ok(paletteSrc.includes('filterBots'), 'palette bot search reuses the sidebar filter');
   assert.ok(cssSrc.includes('.palette-list'), 'palette needs its CSS');
 });
@@ -361,11 +431,13 @@ test('bot colour: 8-colour palette, unknown values fall back, initial letter', (
   assert.equal(new Set(BOT_COLORS).size, 8, 'palette colours must be distinct');
   assert.ok(BOT_COLORS.every((c) => /^#[0-9a-f]{6}$/.test(c)), 'palette entries must be hex colours');
   assert.equal(BOT_COLOR_DEFAULT, BOT_COLORS[0]);
-  assert.equal(isBotColor('#7c3aed'), true);
+  assert.equal(isBotColor('#7c3aed'), false, 'legacy violet is no longer a picker colour');
   assert.equal(isBotColor('#ff0000'), false);
   assert.equal(isBotColor(undefined), false);
-  assert.equal(botColor('#7c3aed'), '#7c3aed');
+  assert.equal(botColor('#7c3aed'), '#65724d', 'legacy violet is migrated to moss');
   assert.equal(botColor('#ff0000'), BOT_COLOR_DEFAULT, 'unknown colours fall back to default');
+  assert.ok(BOT_COLORS.includes('#65724d'), 'the picker offers the Obsidian moss replacement');
+  assert.equal(BOT_COLORS.includes('#7c3aed'), false, 'the picker excludes the legacy violet swatch');
   assert.equal(botColor(undefined), BOT_COLOR_DEFAULT, 'missing colours fall back to default');
   assert.equal(botInitial('Trợ lý mẫu'), 'T');
   assert.equal(botInitial('  ollama bot'), 'O');
@@ -397,4 +469,31 @@ test('UI-10 fix: no silent default bot; bots:create/delete broadcast the change'
   const broadcasts = (mainSrc.match(/sendToRenderer\('bots:changed'/g) ?? []).length;
   assert.ok(broadcasts >= 3, `bots:changed must be sent on create, delete and agent-created (found ${broadcasts})`);
   assert.ok(mainSrc.includes("sendToRenderer('bots:changed', { botId: bot.id })"), 'bots:create must broadcast the new bot id');
+});
+
+const appErrorBannerSrc = read(path.join(renderer, 'components/AppErrorBanner.tsx'));
+
+test('global AppErrorBanner redacts credential-bearing error text for display only', () => {
+  assert.ok(appErrorBannerSrc.includes("import { redactDisplayValue } from './displayValueRedaction';"));
+  assert.ok(appErrorBannerSrc.includes('const displayMessage = String(redactDisplayValue(message));'));
+  assert.ok(appErrorBannerSrc.includes('<strong>{displayMessage}</strong>'));
+  assert.ok(!appErrorBannerSrc.includes('<strong>{message}</strong>'));
+
+  const messages = [
+    'OAuth failed: Bearer INLINE_OAUTH_SECRET',
+    'Provider returned api_key=INLINE_PROVIDER_KEY',
+    'Identity callback failed at https://alice:INLINE_PASSWORD@identity.example/callback',
+    'AWS access key AKIAABCDEFGHIJKLMNOP',
+    'Header error: X-API-Key: INLINE_HEADER_KEY',
+    'Proxy error: Authorization: Basic INLINE_BASIC_AUTH_SECRET',
+    'Request failed at https://api.example/action?session_id=INLINE_SESSION_SECRET',
+    'Webhook error: https://hooks.slack.com/services/T12345678/B12345678/abcdef0123456789',
+    '-----BEGIN PRIVATE KEY-----\\nINLINE_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+  ];
+  for (const message of messages) {
+    assert.equal(redactDisplayValue(message), REDACTED_DISPLAY_VALUE, message);
+  }
+
+  const ordinary = 'The conversation could not be loaded. Please try again.';
+  assert.equal(redactDisplayValue(ordinary), ordinary, 'ordinary diagnostics remain readable');
 });

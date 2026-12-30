@@ -112,7 +112,8 @@ test('MemoryV3View has the expected data-testids; MemoryView mounts the v3 tab',
     assert.ok(view.includes(snippet), `MemoryV3View thiếu testid prefix ${snippet}`);
   }
   const memoryView = read(['apps', 'desktop', 'src', 'renderer', 'components', 'MemoryView.tsx']);
-  assert.ok(memoryView.includes('memory-tab-v3'), 'MemoryView thiếu nút tab v3');
+  assert.ok(memoryView.includes('data-testid={`memory-tab-${memoryTab}`}'), 'MemoryView thiếu factory testid cho v3');
+  assert.ok(memoryView.includes("tabs: ['graph', 'v2', 'v3', 'v5']"), 'Memory Structure phải chứa destination v3');
   assert.ok(memoryView.includes('MemoryV3View'), 'MemoryView chưa import MemoryV3View');
-  assert.ok(memoryView.includes("setTab('v3')"), 'MemoryView chưa setTab v3');
+  assert.ok(memoryView.includes("case 'v3': return t('memory.tabV3')"), 'MemoryView chưa gắn nhãn v3');
 });

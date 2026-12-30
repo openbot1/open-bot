@@ -172,7 +172,7 @@ test('audit (2): GroupView loads have the full first-load pattern', () => {
 /** [file, retry test id, retry key, loader call the button runs]. */
 const RETRY_VIEWS = [
   ['ModelPicker.tsx', 'model-picker-retry', 'modelPicker.retry', 'void loadRail()'],
-  ['ToolsView.tsx', 'tools-retry', 'tools.retry', 'botId && void load(botId)'],
+  ['ToolsView.tsx', 'tools-retry', 'tools.retry', 'botId && reload(botId)'],
   ['A2aClientView.tsx', 'a2a-retry', 'a2a.retry', 'void load()'],
   ['AgentMarketplaceView.tsx', 'marketplace-retry', 'marketplace.retry', 'void load()'],
   ['AutomationsView.tsx', 'automations-retry', 'automations.retry', 'void load()'],
@@ -190,6 +190,42 @@ test('audit (3): every view with loading + error also has a retry', () => {
   // gets its own retry next to its own error line.
   const tools = read(path.join(components, 'ToolsView.tsx'));
   assert.ok(tools.includes('data-testid="tools-skills-retry"'), 'ToolsView skills error needs its own retry');
+  assert.match(
+    tools,
+    /const reload = \(id: string\) => \{[\s\S]*const requestId = \+\+loadGeneration\.current;[\s\S]*void load\(id, botIdGeneration, requestId\);/,
+    'ToolsView retry advances read freshness and reloads both bot-scoped lists',
+  );
+});
+
+// ---------------------------------------------------------------------------
+// (4) Automations persistent polite load status + assertive errors
+// ---------------------------------------------------------------------------
+
+test('audit (4): Automations load announcements use a persistent live region', () => {
+  const src = read(path.join(components, 'AutomationsView.tsx'));
+  const styles = read(path.join(components, 'AutomationsView.css'));
+  assert.match(src, /const \[loadAnnouncement, setLoadAnnouncement\] = useState\(''\)/, 'live-region content starts empty');
+  assert.match(src, /useEffect\(\(\) => \{\s*setLoadAnnouncement\(loading \? loadingText : ''\);\s*\}, \[loading, loadingText\]\);/, 'load text is injected after mount and cleared after loading');
+  assert.match(
+    src,
+    /<div\s+className="automation-status-announcer"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="automations-load-announcer"\s*>\s*\{loadAnnouncement\}\s*<\/div>/,
+    'the polite status node is persistent and its content tracks the load state',
+  );
+  assert.match(
+    src,
+    /<p className="error" role="alert">\{error\}<\/p>/,
+    'load and action errors are assertive alerts',
+  );
+  assert.match(
+    src,
+    /\{loading && <p aria-hidden="true">\{t\('skills\.loading'\)\}<\/p>\}/,
+    'visible loading copy stays out of the accessibility tree to avoid duplicate speech',
+  );
+  assert.match(
+    styles,
+    /\.automation-status-announcer\s*\{[^}]*position:\s*absolute;[^}]*width:\s*1px;[^}]*clip:\s*rect\(0,\s*0,\s*0,\s*0\);/,
+    'the announcer remains visually hidden without display:none',
+  );
 });
 
 // ---------------------------------------------------------------------------

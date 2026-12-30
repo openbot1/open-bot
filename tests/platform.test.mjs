@@ -21,6 +21,8 @@
  * tra barrel export của hai helper mới.
  */
 import { test } from 'node:test';
+// Run the snapshot path-confinement regressions on each platform-matrix OS.
+import './workspace-snapshot-path-confinement-v1.test.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';

@@ -5,7 +5,7 @@
  * KHÔNG expose ipcRenderer trực tiếp, KHÔNG expose API key hay Node API.
  */
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AppliedPluginTemplate, A2aPersistStatus, AppSnapshot, AgUiEvent, AgUiRunState, AppStatusView, AuditEvent, AuditVerifyResult, AutoApproveRule, AutoApproveRuleInput, BotConfig, BotQuota, CanvasDocument, CanvasSummary, Channel, ChannelKind, ChannelMessage, ChannelResponderRules, ComposioPollStatus, ComposioStateView, ComposioToolkitConnection, ComputerBackend, ComputerPlan, ComputerSchedulerState, ComputerStatusView, CreateFleetWorkspaceInput, CreatePluginTemplateInput, CrashReport, CrashReportSummary, DeepLinkRoute, FleetBotOverview, FleetCapacityCheck, FleetConsoleRole, FleetConsoleUser, FleetDecision, FleetRole, FleetStatusView, FleetUsageSummary, FleetV6Overview, FleetV8DashboardSnapshot, FleetWorkspace, AcpControlAgentSnapshot, AcpControlDiscoveredSnapshot, AcpControlReportSnapshot, AcpControlSnapshot, AcpControlTurnSnapshot, GroupBotInterruptedEntry, GroupBotStatusEntry, GroupChat, GroupMessage, GuestAgentHealth, HarnessEvent, HarnessStatusResult, HarnessThreadLogResult, ListBotSkillsResult, ListBotToolsResult, LocalProfile, LongTermMemoryEntry, MachineProfile, MarketplaceV2Entry, McpAppDefinition, MemoryBlock, OnePasswordBrokerStatus, OpenAppInput, PermissionReview, PluginCatalogEntry, PluginTemplate, QuotaAlert, SetBotSkillEnabledResult, SetBotToolEnabledResult, TaskSnapshot, TeamBundle, ThreadItem, ThreadSearchHit, VerbatimRecord, VisionAttachment, RouterConfig, RouterStats, RouterTarget, RoutingDecision, RouterCliStatus, GetRouterConfigResult, GetRouterDecisionsResult, GetRouterStatsResult, GetRouterTargetsResult, RunLogMeta, RunEventQuery, RunLogVerification, AuditIntegrityReport, PauseResumeResult, ForkRunResult, ReplayedRunState, AnyRunEvent, FleetOverview, PlacementPlan, QueuedPlacement, MarketplaceCollection, MarketplaceEntryVersion, MarketplaceInstallRecord, PluginUpdateInfo, PluginDependencyCheck, QueuedPluginInstall, PluginRollbackRecord, EvalSuite, EvalCase, EvalCheck, EvalSuiteReport, EvalCaseResult, EvalComparison, FleetPolicyV4, FleetTaskV4, MemoryEvalReport, RegressionAlert, RunMemoryEvalSuiteResult, EventStreamSummary, EventStreamBucket, AgentTeamV109, TeamV109Summary, TeamV2Dashboard } from '@open-bot/core';
+import type { AppliedPluginTemplate, A2aPersistStatus, AppSnapshot, AgUiEvent, AgUiRunState, AppStatusView, AuditEvent, AuditVerifyResult, AutoApproveRule, AutoApproveRuleInput, BotConfig, BotQuota, CanvasDocument, CanvasSummary, Channel, ChannelKind, ChannelMessage, ChannelResponderRules, ComposioPollStatus, ComposioStateView, ComposioToolkitConnection, ComputerBackend, ComputerPlan, ComputerSchedulerState, ComputerStatusView, CreateFleetWorkspaceInput, CreatePluginTemplateInput, CrashReport, CrashReportSummary, DeepLinkRoute, FleetBotOverview, FleetCapacityCheck, FleetConsoleRole, FleetConsoleUser, FleetDecision, FleetRole, FleetStatusView, FleetUsageSummary, FleetV6Overview, FleetV8DashboardSnapshot, FleetWorkspace, AcpControlAgentSnapshot, AcpControlDiscoveredSnapshot, AcpControlReportSnapshot, AcpControlSnapshot, AcpControlTurnSnapshot, GroupBotInterruptedEntry, GroupBotStatusEntry, GroupChat, GroupMessage, GuestAgentHealth, HarnessEvent, HarnessStatusResult, HarnessThreadLogResult, ListBotSkillsResult, ListBotToolsResult, LocalProfile, LongTermMemoryEntry, MachineProfile, MarketplaceV2Entry, McpAppDefinition, MemoryBlock, OnePasswordBrokerStatus, OpenAppInput, PermissionReview, PluginCatalogEntry, PluginTemplate, QuotaAlert, SetBotSkillEnabledResult, SetBotToolEnabledResult, TaskSnapshot, TeamBundle, ThreadItem, ThreadSearchHit, VerbatimRecord, VisionAttachment, RouterConfig, RouterStats, RouterTarget, RoutingDecision, RouterCliStatus, GetRouterConfigResult, GetRouterDecisionsResult, GetRouterStatsResult, GetRouterTargetsResult, RunLogMeta, RunEventQuery, RunLogVerification, AuditIntegrityReport, PauseResumeResult, ForkRunResult, ReplayedRunState, AnyRunEvent, FleetOverview, PlacementPlan, QueuedPlacement, MarketplaceCollection, MarketplaceEntryVersion, MarketplaceInstallRecord, PluginUpdateInfo, PluginDependencyCheck, QueuedPluginInstall, PluginRollbackRecord, EvalSuite, EvalCase, EvalCheck, EvalSuiteReport, EvalCaseResult, EvalComparison, FleetPolicyV4, FleetTaskV4, MemoryEvalReport, RegressionAlert, RunMemoryEvalSuiteResult, EventStreamSummary, EventStreamBucket, AgentTeamV109, TeamV109Summary, TeamV2Dashboard, TeamV3Dashboard } from '@open-bot/core';
 // Trace shapes from core (not ../renderer/types: tsconfig.main.json
 // pins rootDir to src/main, so preload cannot import renderer files).
 // The renderer-side mirrors live in ../renderer/types.ts.
@@ -947,6 +947,15 @@ export interface OpenBotApi {
   createBot: (config: Partial<BotConfig>) => Promise<BotConfig>;
   updateBot: (config: BotConfig) => Promise<BotConfig>;
   deleteBot: (botId: string) => Promise<boolean>;
+  // v1.11: read-only Harbor task and effective Agent Profile catalogs.
+  listEvalV111Tasks: () => Promise<Array<{
+    id: string; name: string; kind: string; description: string;
+    tests: Array<{ name: string; weight: number }>; timeoutMs: number;
+  }>>;
+  listEvalV111Profiles: () => Promise<Array<{
+    id: string; label: string; kind: string; description: string;
+    provider: string; model: string; tools: string[]; turnBudget: number; enabled: boolean;
+  }>>;
   // M4: đổi model giữa chừng (không mất thread) — xem IPC
   // 'bots:switch-model' trong main.ts.
   'bots:switch-model'(payload: { botId: string; providerId: string; model: string }): Promise<{
@@ -1166,6 +1175,8 @@ export interface OpenBotApi {
    */
   getA2aPersistStatus: () => Promise<A2aPersistStatus>;
   onA2aPersistStatus: (cb: (payload: A2aPersistStatus) => void) => () => void;
+  /** Read-only Browser native-egress readiness for Security Settings. */
+  getBrowserEgressStatus: () => Promise<{ available: boolean; reason: string }>;
   // v0.86 (P2-6): deep-link `open-bot://` — main đẩy route qua IPC
   // `deep-link:open` (khi renderer đã sẵn) hoặc renderer kéo route
   // đang chờ qua `deep-link:pending` lúc mount (1 lần duy nhất).
@@ -1351,6 +1362,7 @@ export interface OpenBotApi {
     source: { kind: string; url?: string; path?: string },
     opts?: { allowUnsigned?: boolean },
   ) => Promise<unknown>;
+  discardPreparedPluginInstall: (stagingId: string) => Promise<boolean>;
   installPluginMarketplace: (stagingId: string, opts?: { allowUnsigned?: boolean }) => Promise<unknown>;
   updatePluginMarketplace: (stagingId: string, opts?: { allowUnsigned?: boolean }) => Promise<unknown>;
   uninstallPluginMarketplace: (id: string) => Promise<unknown>;
@@ -1414,7 +1426,7 @@ export interface OpenBotApi {
   listChannelMessages: (payload: { channelId: string; limit?: number }) => Promise<ChannelMessage[]>;
   // v0.4: Vault (chỉ tên key, không bao giờ trả secret) + Usage.
   listVaultSecrets: () => Promise<Record<string, string[]>>;
-  getVaultStorageStatus: () => Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
+  getVaultStorageStatus: () => Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
   setVaultSecret: (namespace: string, key: string, value: string, opts?: { allowLocalFallback?: boolean }) => Promise<boolean>;
   deleteVaultSecret: (namespace: string, key: string) => Promise<boolean>;
   getUsage: (botId?: string) => Promise<unknown>;
@@ -1876,6 +1888,9 @@ export interface OpenBotApi {
   // v1.10 (Đội T3): Agent Teams v2 — dashboard (chỉ đọc).
   'agent-teams-v2:dashboard'(): Promise<TeamV2Dashboard[]>;
   agentTeamsV2Dashboard: () => Promise<TeamV2Dashboard[]>;
+  // v1.11 (Đội T3): Agent Teams v3 — dashboard (chỉ đọc).
+  'agent-teams-v3:dashboard'(): Promise<TeamV3Dashboard[]>;
+  agentTeamsV3Dashboard: () => Promise<TeamV3Dashboard[]>;
   'fleet:console-add-user'(payload: { userId: string; displayName?: string; role: FleetConsoleRole }): Promise<FleetConsoleUser>;
   'fleet:console-set-role'(payload: { userId: string; role: FleetConsoleRole }): Promise<FleetConsoleUser>;
   'fleet:console-remove-user'(id: string): Promise<{ removed: boolean }>;
@@ -2019,7 +2034,7 @@ export interface OpenBotApi {
   setBotQuota: (payload: { botId: string; cpuCoresMax: number; ramBytesMax: number; diskBytesMax: number; warnPercent?: number; enabled?: boolean }) => Promise<BotQuota>;
   removeBotQuota: (id: string) => Promise<{ removed: boolean }>;
   listQuotaAlerts: () => Promise<QuotaAlert[]>;
-  'vault:get-storage-status'(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
+  'vault:get-storage-status'(): Promise<{ status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean; credentialMigration: { status: 'complete' | 'deferred' | 'attention'; pendingCount: number }; webhookKeyStore: { status: 'available' | 'degraded' | 'unavailable'; backend: 'os-keychain' | 'local-fallback' | 'unavailable'; canWrite: boolean; canWriteWithConsent: boolean; consentRequired: boolean } | null }>;
   'vault:get-nostorage'(): Promise<{ enabled: boolean; pendingSecrets: number }>;
   // v0.15 (L5 audit): opts.discardTemporarySecrets = true để xoá
   // secret tạm thay vì flush khi tắt NO_STORAGE. Trả về số secret
@@ -2446,6 +2461,8 @@ const openBot: OpenBotApi = {
   createBot: (config) => ipcRenderer.invoke('bots:create', config),
   updateBot: (config) => ipcRenderer.invoke('bots:update', config),
   deleteBot: (botId) => ipcRenderer.invoke('bots:delete', botId),
+  listEvalV111Tasks: () => ipcRenderer.invoke('evalV111:listTasks'),
+  listEvalV111Profiles: () => ipcRenderer.invoke('evalV111:listProfiles'),
   // M4: đổi model giữa chừng (không mất thread).
   'bots:switch-model': (payload) => ipcRenderer.invoke('bots:switch-model', payload),
   switchModel: (payload) => ipcRenderer.invoke('bots:switch-model', payload),
@@ -2526,6 +2543,7 @@ const openBot: OpenBotApi = {
   // v0.28: trạng thái lưu task A2A (cảnh báo UI khi lưu lỗi).
   getA2aPersistStatus: () => ipcRenderer.invoke('a2a:persist-status'),
   onA2aPersistStatus: (cb) => subscribe('a2a:persist-status', cb),
+  getBrowserEgressStatus: () => ipcRenderer.invoke('browser:egress-status'),
   // v0.86 (P2-6): deep-link `open-bot://` (route từ @open-bot/core).
   onDeepLink: (cb) => subscribe('deep-link:open', cb),
   getPendingDeepLink: () => ipcRenderer.invoke('deep-link:pending'),
@@ -2636,6 +2654,8 @@ const openBot: OpenBotApi = {
   searchPluginMarketplace: (query) => ipcRenderer.invoke('plugin-marketplace:search', { query }),
   preparePluginInstall: (source, opts) =>
     ipcRenderer.invoke('plugin-marketplace:prepare', { source, allowUnsigned: opts?.allowUnsigned === true }),
+  discardPreparedPluginInstall: (stagingId) =>
+    ipcRenderer.invoke('plugin-marketplace:discard-prepared', { stagingId }),
   installPluginMarketplace: (stagingId, opts) =>
     ipcRenderer.invoke('plugin-marketplace:install', { stagingId, allowUnsigned: opts?.allowUnsigned === true }),
   updatePluginMarketplace: (stagingId, opts) =>
@@ -2728,6 +2748,9 @@ const openBot: OpenBotApi = {
   // v1.10 (Đội T3): Agent Teams v2 — dashboard (chỉ đọc).
   'agent-teams-v2:dashboard': () => ipcRenderer.invoke('agent-teams-v2:dashboard'),
   agentTeamsV2Dashboard: () => ipcRenderer.invoke('agent-teams-v2:dashboard'),
+  // v1.11 (Đội T3): Agent Teams v3 — dashboard (chỉ đọc).
+  'agent-teams-v3:dashboard': () => ipcRenderer.invoke('agent-teams-v3:dashboard'),
+  agentTeamsV3Dashboard: () => ipcRenderer.invoke('agent-teams-v3:dashboard'),
   'fleet:console-add-user': (payload) => ipcRenderer.invoke('fleet:console-add-user', payload),
   'fleet:console-set-role': (payload) => ipcRenderer.invoke('fleet:console-set-role', payload),
   'fleet:console-remove-user': (id) => ipcRenderer.invoke('fleet:console-remove-user', id),
