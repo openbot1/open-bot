@@ -139,6 +139,7 @@ export default function App() {
   } | null>(null);
   const [formBot, setFormBot] = useState<BotConfigLike | null>(null);
   const [formOpen, setFormOpen] = useState(false);
+  const [formOpener, setFormOpener] = useState<HTMLElement | null>(null);
   // v0.62 (UI-13): bot awaiting delete confirmation — the in-app modal
   // below replaces the old `window.confirm` (system dialog, off-brand,
   // no clear warning). Set by deleteBot, cleared by cancel/confirm/Esc.
@@ -583,6 +584,7 @@ export default function App() {
       if (formOpen) {
         setFormOpen(false);
         setFormBot(null);
+        setFormOpener(null);
         return;
       }
       if (modelPickerOpen) setModelPickerOpen(false);
@@ -1196,6 +1198,7 @@ export default function App() {
     setSelectedBotId(saved.id);
     setFormOpen(false);
     setFormBot(null);
+    setFormOpener(null);
     // v0.60 (UI-10): creating the first bot finishes onboarding — the
     // screen never comes back, even if the last bot is deleted later.
     // Edits (config.id set) do not touch the flag.
@@ -1461,14 +1464,16 @@ export default function App() {
           setView('chat');
         }}
         onCreate={() => {
+          setFormOpener(null);
           setFormBot(null);
           setFormOpen(true);
         }}
-        onEdit={(bot) => {
+        onEdit={(bot, opener) => {
+          setFormOpener(opener);
           setFormBot(bot);
           setFormOpen(true);
         }}
-        onDelete={(bot) => void deleteBot(bot)}
+        onDelete={(bot, opener) => void deleteBot(bot, opener)}
         onClone={(bot) => void cloneBot(bot)}
         botMeta={botMeta}
         onTogglePin={(botId) => setBotMeta((prev) => togglePin(prev, botId))}
@@ -1792,6 +1797,7 @@ export default function App() {
             <OnboardingView
               onCreateSample={() => void createSampleBot()}
               onCreateBot={() => {
+                setFormOpener(null);
                 setFormBot(null);
                 setFormOpen(true);
               }}
@@ -2024,6 +2030,7 @@ export default function App() {
             setPaletteOpen(false);
           }}
           onCreateBot={() => {
+            setFormOpener(null);
             setFormBot(null);
             setFormOpen(true);
             setPaletteOpen(false);
@@ -2069,7 +2076,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {formOpen && <BotForm initial={formBot} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setView('settings'); }} />}
+      {formOpen && <BotForm initial={formBot} opener={formOpener} onSave={saveBot} onCancel={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); }} onOpenEngines={() => { setFormOpen(false); setFormBot(null); setFormOpener(null); setView('settings'); }} />}
       {modelPickerOpen && selectedBot && (
         <div className="modal-backdrop" onClick={() => setModelPickerOpen(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>

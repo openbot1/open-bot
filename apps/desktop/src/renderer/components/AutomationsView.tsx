@@ -1722,6 +1722,8 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           title={pendingConfirm.title}
           message={pendingConfirm.message}
           confirmLabel={pendingConfirm.confirmLabel}
+          fallbackTestId="automations-tab-list"
+          focusFallbackOnConfirm
           onCancel={() => setPendingConfirm(null)}
           onConfirm={() => {
             const c = pendingConfirm;
