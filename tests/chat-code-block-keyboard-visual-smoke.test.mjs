@@ -215,16 +215,16 @@ test.after(async () => {
 });
 
 test('real Electron code block is keyboard-scrollable and exposed as a named region', { skip: !hasDisplay }, async () => {
-  await waitFor('!!document.querySelector("[data-testid=\\\"code-block-scroll-region\\\"]")', 15_000, 'real Markdown code region');
+  await waitFor("document.querySelectorAll('pre[data-testid]').length === 1", 15_000, 'real Markdown code region');
   await cdp.cdpCall('Page.bringToFront');
   await waitFor('document.hasFocus()', 5_000, 'Electron page focus');
 
-  const initial = await evalJs('(() => {'
-    + 'const pre = document.querySelector("[data-testid=\\\\\\\"code-block-scroll-region\\\\\\\"]");'
-    + 'const button = document.querySelector("[data-testid=\\\\\\\"before-code\\\\\\\"]");'
-    + 'return { pre: !!pre, role: pre?.getAttribute("role") ?? "", label: pre?.getAttribute("aria-label") ?? "",'
-    + 'tabIndex: pre?.tabIndex ?? -1, scrollWidth: pre?.scrollWidth ?? 0, clientWidth: pre?.clientWidth ?? 0,'
-    + 'button: !!button }; })()');
+  const initial = await evalJs("(() => {"
+    + "const pre = document.querySelector('pre[data-testid]');"
+    + "const button = document.querySelector('button[data-testid=before-code]');"
+    + "return { pre: !!pre, role: pre?.getAttribute('role') ?? '', label: pre?.getAttribute('aria-label') ?? '',"
+    + "tabIndex: pre?.tabIndex ?? -1, scrollWidth: pre?.scrollWidth ?? 0, clientWidth: pre?.clientWidth ?? 0,"
+    + "button: !!button }; })()");
   assert.equal(initial.pre, true, 'production Markdown component renders the code region');
   assert.equal(initial.role, 'region');
   assert.equal(initial.label, 'Khối mã có thể cuộn');
@@ -232,12 +232,12 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
   assert.ok(initial.button, 'a real focusable control precedes the code region');
   assert.ok(initial.scrollWidth > initial.clientWidth, 'long fenced code exposes horizontal overflow instead of wrapping away the scroll region');
 
-  assert.equal(await evalJs('(() => { const button = document.querySelector("[data-testid=\\\\\\\"before-code\\\\\\\"]"); button.focus(); return document.activeElement === button; })()'),
+  assert.equal(await evalJs("(() => { const button = document.querySelector('button[data-testid=before-code]'); button.focus(); return document.activeElement === button; })()"),
     true, 'focus the real control immediately before the code region');
   await pressTab(false);
-  await waitFor('document.activeElement?.dataset.testid === "code-block-scroll-region"', 3_000, 'Tab to the code scroll region');
-  const focused = await evalJs('(() => { const pre = document.activeElement; const style = getComputedStyle(pre); return { focusVisible: pre.matches(":focus-visible"),'
-    + 'outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset }; })()');
+  await waitFor("document.activeElement?.matches('pre[data-testid]') === true", 3_000, 'Tab to the code scroll region');
+  const focused = await evalJs("(() => { const pre = document.activeElement; const style = getComputedStyle(pre); return { focusVisible: pre.matches(':focus-visible'),"
+    + "outlineStyle: style.outlineStyle, outlineWidth: style.outlineWidth, outlineOffset: style.outlineOffset }; })()");
   assert.equal(focused.focusVisible, true, 'keyboard navigation exposes :focus-visible');
   assert.equal(focused.outlineStyle, 'solid', 'code region has a visible focus ring');
   assert.equal(focused.outlineWidth, '2px');
@@ -250,9 +250,9 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
   assert.ok(axRegion, 'Chromium accessibility tree exposes the localized named code region');
 
   await pressTab(true);
-  await waitFor('document.activeElement?.dataset.testid === "before-code"', 3_000, 'Shift+Tab back to the preceding control');
+  await waitFor("document.activeElement?.dataset.testid === 'before-code'", 3_000, 'Shift+Tab back to the preceding control');
   await pressTab(false);
-  await waitFor('document.activeElement?.dataset.testid === "code-block-scroll-region"', 3_000, 'Tab returns to the code region');
+  await waitFor("document.activeElement?.matches('pre[data-testid]') === true", 3_000, 'Tab returns to the code region');
 
   await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
     width: 390, height: 844, deviceScaleFactor: 1, mobile: false,
@@ -263,10 +263,10 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
   await cdp.cdpCall('Emulation.setEmulatedMedia', {
     features: [{ name: 'forced-colors', value: 'active' }],
   });
-  const forced = await evalJs('(() => ({ active: matchMedia("(forced-colors: active)").matches,'
-    + 'outlineStyle: getComputedStyle(document.activeElement).outlineStyle,'
-    + 'outlineWidth: getComputedStyle(document.activeElement).outlineWidth,'
-    + 'outlineColor: getComputedStyle(document.activeElement).outlineColor }))()');
+  const forced = await evalJs("(() => ({ active: matchMedia('(forced-colors: active)').matches,"
+    + "outlineStyle: getComputedStyle(document.activeElement).outlineStyle,"
+    + "outlineWidth: getComputedStyle(document.activeElement).outlineWidth,"
+    + "outlineColor: getComputedStyle(document.activeElement).outlineColor }))()");
   assert.equal(forced.active, true, 'Chromium emulates the forced-colors accessibility preference');
   assert.equal(forced.outlineStyle, 'solid');
   assert.equal(forced.outlineWidth, '2px');
