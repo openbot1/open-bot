@@ -19,10 +19,25 @@ test('fenced code scroll regions are keyboard reachable and named for assistive 
   assert.match(css, /\.md-code pre \{[^}]*overflow-x: auto/);
 });
 
-test('keyboard focus has a visible inset ring on the horizontally scrolling code surface', () => {
+test('keyboard focus has a visible inset ring that outranks the app-wide focus rule', () => {
+  const app = read('apps/desktop/src/renderer/App.tsx');
   const css = read('apps/desktop/src/renderer/styles.css');
-  assert.match(css, /\.md-code pre:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--accent\)/);
-  assert.match(css, /\.md-code pre:focus-visible\s*\{[^}]*outline-offset:\s*-3px/);
+  assert.ok(app.includes('className="app app-shell"'), 'the Chat workbench uses the app-shell focus scope');
+  const selector = '.app-shell .md-code pre[tabindex]:focus-visible';
+  const start = css.indexOf(`${selector} {`);
+  assert.ok(start >= 0, 'code-block focus selector is more specific than the app-wide [tabindex] rule');
+  const rule = css.slice(start, css.indexOf('}', start));
+  assert.match(rule, /outline:\s*2px solid var\(--accent\)/);
+  assert.match(rule, /outline-offset:\s*-3px/);
+  assert.ok(css.includes('.app-shell [tabindex]:focus-visible'), 'app-wide focus baseline remains intact');
+});
+
+test('code-region focus uses a system highlight color in forced-colors mode', () => {
+  const css = read('apps/desktop/src/renderer/styles.css');
+  const start = css.lastIndexOf('@media (forced-colors: active)');
+  assert.ok(start >= 0, 'forced-colors rules are present');
+  const forcedColors = css.slice(start);
+  assert.match(forcedColors, /\.app-shell \.md-code pre\[tabindex\]:focus-visible\s*\{[^}]*outline-color:\s*Highlight/);
 });
 
 test('scroll-region name is localized in every supported renderer locale', () => {
