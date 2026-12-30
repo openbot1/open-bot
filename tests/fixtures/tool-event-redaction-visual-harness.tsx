@@ -40,6 +40,7 @@ const ITEMS: AgUiFeedItem[] = [
     title: 'Tool result preview',
     toolName: 'http_get',
     toolStatus: 'ok',
+    argKeys: ['api_key=ARG_KEY_RENDERER_LEAK_SECRET', 'region'],
     detail: 'Response status 200',
     outputPreview: 'sessionId=SESSION_ID_RENDERER_LEAK',
   },

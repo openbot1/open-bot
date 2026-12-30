@@ -331,6 +331,7 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   for (const secret of [
     'BEARER_RENDERER_LEAK_SECRET',
     'API_KEY_RENDERER_LEAK_SECRET',
+    'ARG_KEY_RENDERER_LEAK_SECRET',
     'CLIENT_SECRET_RENDERER_LEAK',
     'SESSION_ID_RENDERER_LEAK',
     'STATE_SESSION_RENDERER_LEAK',
@@ -353,6 +354,7 @@ test('ActivityFeed renders redacted real tool/event content in Electron', {
   const normalizedText = text.toLowerCase();
   assert.ok(normalizedText.includes('ordinary prose remains visible'), 'non-secret prose remains readable');
   assert.ok(normalizedText.includes('response status 200'), 'non-secret tool output remains readable');
+  assert.ok(text.includes('region'), 'non-secret tool argument names remain readable');
   assert.ok(text.includes('eu-west'), 'non-secret structured state remains readable');
   assert.ok(text.includes('Production'), 'non-secret option labels remain readable');
   assert.ok(text.includes('Access token'), 'non-secret form labels remain readable');
