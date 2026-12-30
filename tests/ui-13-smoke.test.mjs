@@ -53,6 +53,9 @@ fs.mkdirSync(cdpUserDataDir, { recursive: true });
 const WORKSPACE_ROOT = path.join(os.homedir(), 'workspace');
 const slashWs = path.join(WORKSPACE_ROOT, `open-bot-ui13-slash-${process.pid}`);
 let child = null;
+let childSpawnError = null;
+let childExit = null;
+let childStderr = '';
 let cdpPort = null;
 let ws = null;
 const pageExceptions = [];
@@ -65,6 +68,42 @@ const pageExceptions = [];
 // reloadApp reconnect keeps working.
 const cdp = createCdpHarness((text) => ws.send(text));
 const { evalJsStrict, waitFor } = cdp;
+
+const secondaryModalEvidenceStates = [];
+
+async function captureSecondaryModalEvidence(state, prefix) {
+  if (process.env.SECONDARY_MODAL_EVIDENCE !== '1') return;
+  const revision = process.env.SECONDARY_MODAL_EVIDENCE_HEAD_SHA;
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'secondary modal evidence must identify the exact PR head');
+  const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'secondary-modals');
+  fs.mkdirSync(output, { recursive: true });
+  const screenshots = [];
+  const capture = async (width, height, mobile, filename) => {
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    const result = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    assert.ok(result.data, 'Chromium returned screenshot bytes');
+    fs.writeFileSync(path.join(output, filename), Buffer.from(result.data, 'base64'));
+    screenshots.push(filename);
+  };
+  try {
+    await cdp.cdpCall('Page.enable');
+    await capture(1440, 900, false, `${prefix}-desktop-1440x900.png`);
+    await capture(390, 844, true, `${prefix}-mobile-390x844.png`);
+  } finally {
+    await cdp.cdpCall('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+  secondaryModalEvidenceStates.push({
+    state,
+    screenshots,
+    viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+  });
+  fs.writeFileSync(path.join(output, 'secondary-modal-evidence.json'), JSON.stringify({
+    headSha: revision,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    component: 'Production workbench modal flows',
+    states: secondaryModalEvidenceStates,
+  }, null, 2) + '\n');
+}
 
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
@@ -90,7 +129,12 @@ async function connectCdp() {
   let lastFetchError = null;
   let lastTargets = [];
   while (Date.now() < deadline) {
-    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir);
+    if (childSpawnError || childExit) break;
+    // Chromium can publish its loopback endpoint on stderr before or
+    // instead of completing DevToolsActivePort. Preserve the runner output
+    // and use the existing parser fallback rather than waiting a full
+    // deadline with no diagnostic.
+    const port = cdpPort ?? readDevToolsPort(cdpUserDataDir, undefined, childStderr);
     if (port === null) {
       await sleep(500);
       continue;
@@ -118,8 +162,11 @@ async function connectCdp() {
   assert.ok(
     pageUrl,
     'CDP page target (index.html) did not appear; port=' + (cdpPort ?? 'not-published') +
+      '; spawnError=' + (childSpawnError ?? 'none') +
+      '; exit=' + (childExit ? JSON.stringify(childExit) : 'still-running') +
       '; lastFetchError=' + (lastFetchError ?? 'none') +
-      '; targets=' + JSON.stringify(lastTargets),
+      '; targets=' + JSON.stringify(lastTargets) +
+      '; stderrTail=' + (childStderr.trim().slice(-3000) || '<empty>'),
   );
   await attachWs(pageUrl);
   cdp.send('Runtime.enable');
@@ -135,12 +182,24 @@ async function connectCdp() {
 async function launchApp() {
   fs.rmSync(path.join(cdpUserDataDir, 'DevToolsActivePort'), { force: true });
   cdpPort = null;
+  childSpawnError = null;
+  childExit = null;
+  childStderr = '';
   child = spawn(ELECTRON, ['.', '--no-sandbox', '--remote-debugging-port=0', '--user-data-dir=' + cdpUserDataDir], {
     cwd: APP_DIR,
     env: { ...process.env, XDG_CONFIG_HOME: xdgDir, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  child.stderr.on('data', () => {});
+  child.once('error', (error) => {
+    childSpawnError = `${error.name}: ${error.message}`;
+  });
+  child.once('exit', (code, signal) => {
+    childExit = { code, signal };
+  });
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', (chunk) => {
+    childStderr = (childStderr + chunk).slice(-8_000);
+  });
   await connectCdp();
 }
 
@@ -600,18 +659,108 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     `hourly summary must say so, got ${JSON.stringify(hourlySummary)}`,
   );
 
+  // --- BotForm modal focus: exact Edit opener, closed disclosure, keyboard trap and fallback. ---
+  // Edit closes its sidebar disclosure while the modal is open. The modal
+  // owns the original trigger and reopens its disclosure before focus restore.
+  const openBotEdit = () => evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const details = row?.querySelector('details.workspace-agent-actions');
+    const menu = details?.querySelector('summary[data-testid="bot-actions"]');
+    if (!row || !details || !menu) return false;
+    if (!details.open) menu.click();
+    const button = row.querySelector('button[title="Sửa bot"]');
+    if (!button || button.disabled) return false;
+    button.focus();
+    button.click();
+    return true;
+  })()`);
+  assert.equal(await openBotEdit(), true, 'opening the sample bot form for focus coverage');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm dialog to open');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    return dialog?.getAttribute('role') === 'dialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id;
+  })()`), true, 'BotForm exposes a named modal dialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'bot-form-dialog'`, 10_000, 'initial focus to enter BotForm');
+  const botActionsClosed = await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    return !row?.querySelector('details.workspace-agent-actions')?.open;
+  })()`);
+  assert.equal(botActionsClosed, true, 'the sidebar action disclosure closes while BotForm is open, avoiding a visible popover behind the dialog');
+  if (process.env.SECONDARY_MODAL_EVIDENCE === '1') await captureSecondaryModalEvidence('BotForm', 'secondary-modal-bot-form');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[items.length - 1].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from BotForm final control wraps to the first');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="bot-form-dialog"]');
+    const selector = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+    const items = [...dialog.querySelectorAll(selector)].filter((el) =>
+      el.tabIndex >= 0 &&
+      !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length < 2) return false;
+    items[0].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`), true, 'Shift+Tab from BotForm first control wraps to the last');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm with Escape');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.getAttribute('title') === 'Sửa bot'`,
+    10_000,
+    'Escape restores focus to the exact BotForm opener',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const disclosure = row?.querySelector('details.workspace-agent-actions');
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    return disclosure?.open === true && document.activeElement === button;
+  })()`), true, 'closing BotForm reopens the same action disclosure and restores focus to its exact Edit trigger');
+
+  // A connected edit button can become disabled while the dialog is open.
+  // The close path must choose the stable Create Bot fallback.
+  assert.equal(await openBotEdit(), true, 'reopening BotForm for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="bot-form-dialog"]')`, 10_000, 'BotForm to reopen');
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = true;
+    return button.disabled;
+  })()`), true, 'disabling the still-connected BotForm opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing BotForm after its opener is disabled');
+  await waitFor(
+    `!document.querySelector('[data-testid="bot-form-dialog"]') && document.activeElement?.dataset.testid === 'workspace-new-agent'`,
+    10_000,
+    'BotForm falls back to the stable Sidebar Create Bot target',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')]
+      .find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const button = row?.querySelector('button[title="Sửa bot"]');
+    if (!button) return false;
+    button.disabled = false;
+    return true;
+  })()`), true, 'restoring the Edit Bot opener');
+
   // --- Bot colour: edit the sample bot, pick moss, avatar follows. ---
-  // Nolane pass: bot actions live in the row's ⋯ menu.
-  assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="bot-actions"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'opening the bot actions menu',
-  );
-  assert.equal(
-    await evalJsStrict(`(() => { const b = document.querySelector('button[title="Sửa bot"]'); if (!b) return false; b.click(); return true; })()`),
-    true,
-    'opening the bot edit form',
-  );
+  assert.equal(await openBotEdit(), true, 'opening BotForm for color selection');
   await waitFor(
     `[...document.querySelectorAll('.modal [data-color]')].length === 8`,
     10_000,
@@ -652,6 +801,114 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
     'chat header avatar must match the picked colour',
   );
 
+  // --- Thread-delete modal: cancel, Escape, disabled opener and confirmed removal. ---
+  const threadCountBefore = await evalJsStrict(`document.querySelectorAll('[data-testid="thread-row"]').length`);
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-new"]'); if (!b || b.disabled) return false; b.click(); return true; })()`), true, 'creating a fresh thread for delete-modal coverage');
+  await waitFor(
+    `document.querySelectorAll('[data-testid="thread-row"]').length > ${threadCountBefore} && [...document.querySelectorAll('[data-testid="thread-row"]')].some((row) => row.classList.contains('active'))`,
+    15_000,
+    'new thread to appear and become selected',
+  );
+  assert.equal(await evalJsStrict(`(() => {
+    const row = [...document.querySelectorAll('[data-testid="thread-row"]')].find((item) => item.classList.contains('active'));
+    const button = row?.querySelector('[data-testid="thread-delete"]');
+    if (!button || button.disabled) return false;
+    window.__ui176ThreadDeleteButton = button;
+    button.focus();
+    button.click();
+    return true;
+  })()`), true, 'opening deletion for the newly created thread');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete alertdialog to open');
+  assert.equal(await evalJsStrict(`!document.querySelector('details.workspace-agent-actions[open]')`), true, 'thread delete dismisses any open bot actions disclosure');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    return dialog?.getAttribute('role') === 'alertdialog' &&
+      dialog.getAttribute('aria-modal') === 'true' &&
+      dialog.getAttribute('aria-labelledby') === dialog.querySelector('h2')?.id &&
+      dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
+  })()`), true, 'thread-delete exposes a named and described alertdialog');
+  await waitFor(`document.activeElement?.dataset.testid === 'thread-delete-cancel'`, 10_000, 'safe Cancel receives initial focus in thread-delete dialog');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    const title = dialog?.querySelector('h2');
+    if (!dialog || !title) return false;
+    const luminance = (value) => {
+      const [r, g, b] = value.match(/[\\d.]+/g).map(Number).map((channel) => {
+        const normalized = channel / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const foreground = luminance(getComputedStyle(title).color);
+    const background = luminance(getComputedStyle(dialog).backgroundColor);
+    const ratio = (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05);
+    return ratio >= 4.5;
+  })()`), true, 'thread-delete title meets 4.5:1 text contrast against its modal surface');
+  if (process.env.SECONDARY_MODAL_EVIDENCE === '1') await captureSecondaryModalEvidence('ThreadDelete', 'secondary-modal-thread-delete');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    const items = [...dialog.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) =>
+      el.tabIndex >= 0 && !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length !== 2) return false;
+    items[1].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`), true, 'Tab from Confirm wraps to Cancel');
+  assert.equal(await evalJsStrict(`(() => {
+    const dialog = document.querySelector('[data-testid="thread-delete-dialog"]');
+    const items = [...dialog.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter((el) =>
+      el.tabIndex >= 0 && !el.matches(':disabled, [hidden], [aria-disabled="true"]') &&
+      el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"], [aria-disabled="true"]'),
+    );
+    if (items.length !== 2) return false;
+    items[0].focus();
+    document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[1];
+  })()`), true, 'Shift+Tab from Cancel wraps to Confirm');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing thread-delete with Escape');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement === window.__ui176ThreadDeleteButton`,
+    10_000,
+    'Escape restores focus to the exact thread-delete opener',
+  );
+
+  // Cancel is a separate non-destructive close path.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for Cancel');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to reopen for Cancel');
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-delete-cancel"]'); if (!b) return false; b.click(); return true; })()`), true, 'clicking thread-delete Cancel');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement === window.__ui176ThreadDeleteButton`,
+    10_000,
+    'Cancel restores focus to the exact thread-delete opener',
+  );
+
+  // If the opener becomes unavailable, Escape must use the stable New Thread action.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for disabled-opener fallback');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to open for disabled-opener fallback');
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b) return false; b.disabled = true; return b.disabled; })()`), true, 'disabling the still-connected thread-delete opener');
+  assert.equal(await dispatchKey(null, 'Escape'), true, 'closing after thread-delete opener is disabled');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && document.activeElement?.dataset.testid === 'thread-new'`,
+    10_000,
+    'disabled thread-delete opener falls back to New Thread',
+  );
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b) return false; b.disabled = false; return true; })()`), true, 'restoring the thread-delete opener');
+
+  // Confirm removes only the newly created thread and focuses New Thread,
+  // because the opener is removed as part of the destructive action.
+  assert.equal(await evalJsStrict(`(() => { const b = window.__ui176ThreadDeleteButton; if (!b?.isConnected) return false; b.click(); return true; })()`), true, 'reopening thread-delete for Confirm');
+  await waitFor(`!!document.querySelector('[data-testid="thread-delete-dialog"]')`, 10_000, 'thread-delete to open for Confirm');
+  assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="thread-delete-confirm"]'); if (!b) return false; b.click(); return true; })()`), true, 'confirming the new thread deletion');
+  await waitFor(
+    `!document.querySelector('[data-testid="thread-delete-dialog"]') && !window.__ui176ThreadDeleteButton.isConnected && document.activeElement?.dataset.testid === 'thread-new'`,
+    15_000,
+    'confirmed thread is removed and focus falls back to New Thread',
+  );
+
   // --- Delete-bot modal: Esc cancels (bot stays), confirm deletes. ---
   // Back to chat first (the bot row lives in the sidebar either way,
   // but the chat header proves which bot is selected).
@@ -672,19 +929,21 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       'the Electron workbench has OS focus before opening delete confirmation',
     );
     return evalJsStrict(`(() => {
-      const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
-      const details = row?.querySelector('details.workspace-agent-actions');
-      const menu = details?.querySelector('summary[data-testid="bot-actions"]');
-      if (!row || !details || !menu) return false;
-      if (!details.open) menu.click();
-      const button = row.querySelector('button[title="Xoá bot"]');
-      if (!button) return false;
-      button.focus();
-      button.click();
-      return true;
+    const row = [...document.querySelectorAll('[data-testid="bot-row"]')].find((el) => el.textContent.includes('Trợ lý mẫu'));
+    const details = row?.querySelector('details.workspace-agent-actions');
+    const menu = details?.querySelector('summary[data-testid="bot-actions"]');
+    if (!row || !details || !menu) return false;
+    if (!details.open) menu.click();
+    const button = row.querySelector('[data-testid="bot-delete-trigger"]');
+    if (!button) return false;
+    window.__ui13DeleteOpener = button;
+    button.focus();
+    const focused = document.activeElement === button;
+    button.click();
+    return focused && !details.open;
     })()`);
   };
-  assert.equal(await openBotDelete(), true, 'clicking the bot delete button');
+  assert.equal(await openBotDelete(), true, 'clicking the bot delete button closes its action disclosure');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to open');
   const modalText = await evalJsStrict(`document.querySelector('[data-testid="delete-bot-modal"]')?.textContent ?? ''`);
   assert.ok(modalText.includes('Trợ lý mẫu'), `modal must name the bot, got ${JSON.stringify(modalText)}`);
@@ -695,6 +954,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       dialog.getAttribute('aria-describedby') === dialog.querySelector('p')?.id;
   })()`), true, 'delete alertdialog has connected accessible name and description');
   await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'initial focus to enter Cancel');
+  if (process.env.SECONDARY_MODAL_EVIDENCE === '1') await captureSecondaryModalEvidence('RootDelete', 'secondary-modal-root-delete');
   assert.equal(await evalJsStrict(`(() => {
     const confirm = document.querySelector('[data-testid="delete-bot-confirm"]');
     if (!confirm) return false;
@@ -757,7 +1017,7 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
 
   assert.equal(await dispatchKey(null, 'Escape'), true, 'pressing Esc with the modal open');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Esc');
-  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Escape restores focus to the exact Delete trigger');
+  assert.equal(await evalJsStrict(`document.activeElement === window.__ui13DeleteOpener`), true, 'Escape restores focus to the exact Delete trigger');
   assert.equal(
     await evalJsStrict(`document.body.textContent.includes('Trợ lý mẫu')`),
     true,
@@ -767,10 +1027,10 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
   // Cancel is also non-destructive and restores focus.
   assert.equal(await openBotDelete(), true, 'reopening delete confirmation');
   await waitFor(`!!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'delete modal to reopen for Cancel');
-  await waitFor(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`, 10_000, 'Cancel receives initial focus on reopen');
+  assert.equal(await evalJsStrict(`document.activeElement?.dataset.testid === 'delete-bot-cancel'`), true, 'Cancel receives initial focus on reopen');
   assert.equal(await evalJsStrict(`(() => { const b = document.querySelector('[data-testid="delete-bot-cancel"]'); if (!b) return false; b.click(); return true; })()`), true, 'clicking Cancel');
   await waitFor(`!document.querySelector('[data-testid="delete-bot-modal"]')`, 10_000, 'modal to close on Cancel');
-  assert.equal(await evalJsStrict(`document.activeElement?.getAttribute('title') === 'Xoá bot'`), true, 'Cancel restores focus to the Delete trigger');
+  assert.equal(await evalJsStrict(`document.activeElement === window.__ui13DeleteOpener`), true, 'Cancel restores focus to the Delete trigger');
 
   // A still-connected Delete opener can become unavailable while confirmation is open.
   // Closing must use the stable Sidebar action rather than focus the disabled button.

@@ -194,7 +194,22 @@ test('Automation run and retry reserve synchronously before invoking IPC', () =>
   assert.match(source, /runningAutomationIdsRef\.current\.delete\(automationId\)/);
 });
 
+test('destructive automation confirmation returns focus to the persistent List tab', () => {
+  assert.match(source, /data-testid="automations-tab-list"/);
+  const confirmStart = source.lastIndexOf('{pendingConfirm && (');
+  const confirmEnd = source.indexOf('/>', confirmStart);
+  assert.ok(confirmStart >= 0 && confirmEnd > confirmStart, 'the pending confirmation is rendered');
+  const confirmation = source.slice(confirmStart, confirmEnd);
+  assert.ok(confirmation.includes('fallbackTestId="automations-tab-list"'), 'the view-local fallback is passed into ConfirmModal');
+  assert.ok(confirmation.includes('focusFallbackOnConfirm'), 'destructive confirmation selects the fallback before the async delete');
+});
+
 test('Automation workspace is a labelled main landmark', () => {
   assert.match(source, /<main className="panel automation-workspace" aria-labelledby="automation-workspace-heading">/);
   assert.match(source, /<h2 id="automation-workspace-heading" className="automation-workspace-title">/);
+});
+test('polite Automations load announcements stay visually hidden but accessible', () => {
+  assert.match(source, /className="automation-status-announcer"[\s\S]*?role="status"[\s\S]*?aria-live="polite"/);
+  assert.match(css, /\.automation-status-announcer\s*\{[^}]*position:\s*absolute;[^}]*width:\s*1px;[^}]*height:\s*1px;[^}]*overflow:\s*hidden;[^}]*clip:\s*rect\(0, 0, 0, 0\);/s);
+  assert.match(source, /\{loading && <p aria-hidden="true">/);
 });

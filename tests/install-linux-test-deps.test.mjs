@@ -14,8 +14,13 @@ import { join } from 'node:path';
 import test from 'node:test';
 
 const SCRIPT = new URL('../.github/scripts/install-linux-test-deps.sh', import.meta.url);
-const PROFILE_SOURCE = '/usr/share/apparmor/extra-profiles/bwrap-userns-restrict';
-const SUPPORTED = process.platform === 'linux' && existsSync('/usr/bin/timeout') && existsSync(PROFILE_SOURCE);
+const PROFILE_SOURCE_CANDIDATES = [
+  '/usr/share/apparmor/extra-profiles/bwrap-userns-restrict',
+  '/etc/apparmor.d/bwrap-userns-restrict',
+];
+const SUPPORTED = process.platform === 'linux'
+  && existsSync('/usr/bin/timeout')
+  && PROFILE_SOURCE_CANDIDATES.some((candidate) => existsSync(candidate));
 
 const SUDO = "#!/usr/bin/env bash\nset -euo pipefail\nif [[ \"$#\" -ge 3 && \"$1\" == \"mv\" && \"$3\" == \"$SOURCE_TO_BREAK\" ]]; then\n  echo \"mocked apt source restoration failure\" >&2\n  exit 77\nfi\nif [[ \"$1\" == \"install\" ]]; then\n  args=(\"$@\")\n  last_index=$((${#args[@]} - 1))\n  args[$last_index]=\"$APPARMOR_TEST_PROFILE_TARGET\"\n  exec /usr/bin/install \"${args[@]:1}\"\nfi\nif [[ \"$1\" == \"apparmor_parser\" ]]; then\n  args=(\"$@\")\n  last_index=$((${#args[@]} - 1))\n  args[$last_index]=\"$APPARMOR_TEST_PROFILE_TARGET\"\n  exec \"${args[0]}\" \"${args[@]:1}\"\nfi\nexec \"$@\"";
 const APT_GET = "#!/usr/bin/env bash\nset -euo pipefail\ncount=0\nif [[ -f \"$APT_CALL_COUNT_FILE\" ]]; then read -r count < \"$APT_CALL_COUNT_FILE\"; fi\ncount=$((count + 1))\nprintf \"%s\\n\" \"$count\" > \"$APT_CALL_COUNT_FILE\"\nprintf \"%s\\n\" \"$*\" >> \"$APT_CALL_LOG_FILE\"\nif [[ \"$APT_FAIL_MODE\" == \"always\" ]]; then exit 42; fi\nif [[ \"$APT_FAIL_MODE\" == \"first\" && \"$count\" -eq 1 ]]; then exit 42; fi\nif [[ \"$APT_FAIL_MODE\" == \"first-install\" && \" $* \" == *\" install --yes \"* ]]; then\n  install_count=0\n  if [[ -f \"$APT_INSTALL_COUNT_FILE\" ]]; then read -r install_count < \"$APT_INSTALL_COUNT_FILE\"; fi\n  install_count=$((install_count + 1))\n  printf \"%s\\n\" \"$install_count\" > \"$APT_INSTALL_COUNT_FILE\"\n  if [[ \"$install_count\" -eq 1 ]]; then exit 42; fi\nfi\nexit 0\n";
@@ -23,7 +28,7 @@ const APPARMOR_PARSER = "#!/usr/bin/env bash\nset -euo pipefail\n[[ \"$1\" == \"
 const BWRAP = "#!/usr/bin/env bash\nset -euo pipefail\nseen_pid=0\nworkspace=\"\"\nwhile (($#)); do\n  case \"$1\" in\n    --unshare-pid) seen_pid=1; shift ;;\n    --chdir) workspace=\"$2\"; shift 2 ;;\n    *) shift ;;\n  esac\ndone\nif [[ \"$seen_pid\" -ne 1 || -z \"$workspace\" || ! -d \"$workspace\" ]]; then\n  echo \"invalid mocked bwrap namespace invocation\" >&2\n  exit 92\nfi\nprintf \"bwrap-userns-ok\\\\n%s\\\\n\" \"$workspace\"\n";
 const NOOP = '#!/usr/bin/env bash\nexit 0\n';
 
-function createHarness(failureMode = 'none') {
+function createHarness(failureMode = 'none', profileAlreadyInstalled = false) {
   const root = mkdtempSync(join(tmpdir(), 'openbot-apt-restore-test-'));
   const bin = join(root, 'bin');
   const sourceDir = join(root, 'sources.list.d');
@@ -31,6 +36,9 @@ function createHarness(failureMode = 'none') {
   mkdirSync(sourceDir, { recursive: true });
   const apparmorDir = join(root, 'apparmor.d');
   mkdirSync(apparmorDir, { recursive: true });
+  const profileTarget = join(apparmorDir, 'bwrap-userns-restrict');
+  const profileSource = profileAlreadyInstalled ? profileTarget : join(root, 'bwrap-userns-restrict-source');
+  writeFileSync(profileSource, '# isolated package-provided bwrap profile\\n');
 
   const sources = [
     ['microsoft-azure.list', 'deb https://packages.microsoft.com/ubuntu/24.04/prod noble main\n'],
@@ -64,8 +72,10 @@ function createHarness(failureMode = 'none') {
     APT_INSTALL_COUNT_FILE: join(root, 'apt-install-count'),
     APT_FAIL_MODE: failureMode,
     SOURCE_TO_BREAK: '',
-    APPARMOR_TEST_PROFILE_TARGET: join(apparmorDir, 'bwrap-userns-restrict'),
+    APPARMOR_TEST_PROFILE_TARGET: profileTarget,
     APPARMOR_PARSER_CALLS: join(root, 'apparmor-parser-calls'),
+    OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE: profileSource,
+    OPENBOT_APPARMOR_BWRAP_PROFILE_TARGET: profileTarget,
   };
 
   return { root, sourceDir, sources, env };
@@ -95,8 +105,8 @@ function runInstall(env) {
 function assertAppArmorPreflight(harness) {
   assert.equal(
     readFileSync(harness.env.APPARMOR_TEST_PROFILE_TARGET, 'utf8'),
-    readFileSync(PROFILE_SOURCE, 'utf8'),
-    'the scoped distro profile must be copied to the isolated test target',
+    readFileSync(harness.env.OPENBOT_APPARMOR_BWRAP_PROFILE_SOURCE, 'utf8'),
+    'the package-provided scoped profile must be available at the isolated parser target',
   );
   assert.equal(
     readFileSync(harness.env.APPARMOR_PARSER_CALLS, 'utf8').trim(),
@@ -134,6 +144,24 @@ test('Linux apt installer retries a transient failure and restores only Microsof
       assert.equal(readFileSync(join(harness.sourceDir, name), 'utf8'), contents);
     }
     assert.equal(result.stderr.includes('failed after'), false);
+  } finally {
+    cleanup(harness.root);
+  }
+});
+
+test('Linux apt installer loads a profile already installed at the AppArmor target without self-copying', {
+  skip: !SUPPORTED,
+}, () => {
+  const harness = createHarness('none', true);
+  try {
+    const result = runInstall(harness.env);
+    assert.equal(result.status, 0, result.stderr);
+    assertAppArmorPreflight(harness);
+    assert.equal(
+      readFileSync(harness.env.APPARMOR_PARSER_CALLS, 'utf8').trim(),
+      harness.env.APPARMOR_TEST_PROFILE_TARGET,
+      'the in-place package profile must be loaded directly',
+    );
   } finally {
     cleanup(harness.root);
   }

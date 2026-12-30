@@ -1,0 +1,78 @@
+name: Renderer tool/event redaction real Electron visual evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/agui/ActivityFeed.tsx"
+      - "apps/desktop/src/renderer/components/agui/GenerativeUi.tsx"
+      - "apps/desktop/src/renderer/components/toolEventRedaction.ts"
+      - "apps/desktop/src/renderer/components/runReplayRedaction.ts"
+      - "tests/fixtures/tool-event-redaction-visual-harness.tsx"
+      - "tests/tool-event-redaction-visual-smoke.test.mjs"
+      - ".github/workflows/tool-event-redaction-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tool-event-redaction-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tool-event-redaction:
+    name: render credential-redacted ActivityFeed and GenUI at desktop and phone viewports
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Exercise redacted ActivityFeed and capture screenshots
+        env:
+          TOOL_REDACTION_VISUAL_EVIDENCE: "1"
+          TOOL_REDACTION_VISUAL_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/tool-event-redaction-visual-smoke.test.mjs
+      - name: Verify exact-head screenshots and manifest
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          for image in \
+            tool-event-redaction-desktop-1440x900.png \
+            tool-event-redaction-mobile-390x844.png \
+            tool-event-redaction-genui-options-desktop-1440x900.png \
+            tool-event-redaction-genui-options-mobile-390x844.png \
+            tool-event-redaction-genui-form-desktop-1440x900.png \
+            tool-event-redaction-genui-form-mobile-390x844.png; do
+            test -s "artifacts/ui-acceptance/tool-event-redaction/$image"
+          done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/tool-event-redaction/tool-event-redaction-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Redaction screenshots do not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Redaction evidence is not from Electron');
+          if (evidence.scenarios.length !== 8) throw new Error('Redaction evidence is missing one or more renderer surfaces');
+          if (evidence.screenshots.length !== 6) throw new Error('Redaction evidence is missing one or more desktop/mobile screenshots');
+          console.log('Verified tool/event redaction evidence revision:', evidence.headSha);
+          NODE
+      - name: Upload redacted ActivityFeed screenshots and manifest
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tool-event-redaction-real-electron-visual-evidence
+          path: artifacts/ui-acceptance/tool-event-redaction/*
+          if-no-files-found: error
+          retention-days: 14

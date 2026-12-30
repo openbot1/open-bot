@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AgentTeamV109, TeamV109Summary } from '@open-bot/core';
 import { useT } from '../i18n/useT';
+import { redactToolEventValue } from './toolEventRedaction';
 
 /**
  * Agent Teams v1 — team tracking view (v1.09, Team T1).
@@ -222,8 +223,8 @@ export default function AgentTeamsView({ onBack }: Props) {
                             : ''}
                           {` — ${t('teamsV109.claimedBy')}: ${teammateName(task.claimedBy)}`}
                           {isReady(detail, task.id) ? ` (${t('teamsV109.ready')})` : ''}
-                          {task.resultSummary ? ` — ${task.resultSummary}` : ''}
-                          {task.error ? ` — ${task.error}` : ''}
+                          {task.resultSummary ? ` — ${String(redactToolEventValue(task.resultSummary))}` : ''}
+                          {task.error ? ` — ${String(redactToolEventValue(task.error))}` : ''}
                         </li>
                       ))}
                     </ul>
@@ -257,7 +258,7 @@ export default function AgentTeamsView({ onBack }: Props) {
                       {detail.messages.slice(-20).map((m) => (
                         <li key={m.id}>
                           [{m.kind}] {t('teamsV109.from')}: {m.fromName} →{' '}
-                          {m.toId === '*' ? '★' : teammateName(m.toId)}: {m.body}
+                          {m.toId === '*' ? '★' : teammateName(m.toId)}: {String(redactToolEventValue(m.body))}
                           {m.read ? '' : ` (${t('teamsV109.unread')})`}
                         </li>
                       ))}
