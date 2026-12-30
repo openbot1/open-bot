@@ -824,6 +824,9 @@
   "chat.attachmentTruncated": "(Truncated: only the first {taken} were included — original file {total}.)",
   "chat.autoApprove": "auto-approve tools",
   "chat.closeImagePreview": "Close image preview",
+  "chat.copiedOutput": "Copied",
+  "chat.copyFailed": "Could not copy output.",
+  "chat.copyOutput": "Copy output",
   "chat.defaultModel": "default model",
   "chat.dropFilesHere": "Drop files here to attach",
   "chat.elapsedSeconds": "{seconds}s",
@@ -9810,8 +9813,5 @@
   "workspace.starterPromptSummarize": "Summarize the current state and recommend the next step",
   "workspace.starterPrompts": "START WITH A TASK",
   "workspace.title": "Workspaces",
-  "workspace.toolCalls": "Tool calls",
-  "chat.copiedOutput": "Copied",
-  "chat.copyFailed": "Could not copy output.",
-  "chat.copyOutput": "Copy output"
+  "workspace.toolCalls": "Tool calls"
 }

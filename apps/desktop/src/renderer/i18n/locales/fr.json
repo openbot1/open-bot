@@ -824,6 +824,9 @@
   "chat.attachmentTruncated": "(Tronqué : seuls les {taken} premiers ont été inclus — fichier d'origine {total}.)",
   "chat.autoApprove": "approbation auto des outils",
   "chat.closeImagePreview": "Fermer l'aperçu de l'image",
+  "chat.copiedOutput": "Copié",
+  "chat.copyFailed": "Impossible de copier la sortie.",
+  "chat.copyOutput": "Copier la sortie",
   "chat.defaultModel": "modèle par défaut",
   "chat.dropFilesHere": "Déposez les fichiers ici pour les joindre",
   "chat.elapsedSeconds": "{seconds} s",
@@ -9810,8 +9813,5 @@
   "workspace.starterPromptSummarize": "Résumez l’état actuel et recommandez la prochaine étape",
   "workspace.starterPrompts": "COMMENCER PAR UNE TÂCHE",
   "workspace.title": "Espaces de travail",
-  "workspace.toolCalls": "Appels d’outils",
-  "chat.copiedOutput": "Copié",
-  "chat.copyFailed": "Impossible de copier la sortie.",
-  "chat.copyOutput": "Copier la sortie"
+  "workspace.toolCalls": "Appels d’outils"
 }

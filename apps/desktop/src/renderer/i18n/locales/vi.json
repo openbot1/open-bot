@@ -824,6 +824,9 @@
   "chat.attachmentTruncated": "(Đã cắt bớt: chỉ lấy {taken} đầu — file gốc {total}.)",
   "chat.autoApprove": "tự duyệt tool",
   "chat.closeImagePreview": "Đóng xem ảnh",
+  "chat.copiedOutput": "Đã sao chép",
+  "chat.copyFailed": "Không thể sao chép đầu ra.",
+  "chat.copyOutput": "Sao chép đầu ra",
   "chat.defaultModel": "model mặc định",
   "chat.dropFilesHere": "Thả file vào đây để đính kèm",
   "chat.elapsedSeconds": "{seconds} giây",
@@ -9810,8 +9813,5 @@
   "workspace.starterPromptSummarize": "Tóm tắt trạng thái hiện tại và đề xuất bước tiếp theo",
   "workspace.starterPrompts": "BẮT ĐẦU VỚI MỘT TÁC VỤ",
   "workspace.title": "Workspace",
-  "workspace.toolCalls": "Lượt gọi công cụ",
-  "chat.copiedOutput": "Đã sao chép",
-  "chat.copyFailed": "Không thể sao chép đầu ra.",
-  "chat.copyOutput": "Sao chép đầu ra"
+  "workspace.toolCalls": "Lượt gọi công cụ"
 }

@@ -824,6 +824,9 @@
   "chat.attachmentTruncated": "（已截断：仅包含前 {taken} 个——原文件共 {total} 个。）",
   "chat.autoApprove": "自动批准工具",
   "chat.closeImagePreview": "关闭图片预览",
+  "chat.copiedOutput": "已复制",
+  "chat.copyFailed": "无法复制输出。",
+  "chat.copyOutput": "复制输出",
   "chat.defaultModel": "默认模型",
   "chat.dropFilesHere": "将文件拖到此处以附加",
   "chat.elapsedSeconds": "{seconds} 秒",
@@ -9810,8 +9813,5 @@
   "workspace.starterPromptSummarize": "总结当前状态并建议下一步",
   "workspace.starterPrompts": "从一项任务开始",
   "workspace.title": "工作区",
-  "workspace.toolCalls": "工具调用",
-  "chat.copiedOutput": "已复制",
-  "chat.copyFailed": "无法复制输出。",
-  "chat.copyOutput": "复制输出"
+  "workspace.toolCalls": "工具调用"
 }

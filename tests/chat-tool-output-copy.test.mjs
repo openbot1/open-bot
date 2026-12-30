@@ -45,5 +45,6 @@ test('tool output copy labels are localized in every supported desktop locale', 
     assert.ok(messages['chat.copyOutput'].length > 0);
     assert.ok(messages['chat.copiedOutput'].length > 0);
     assert.ok(messages['chat.copyFailed'].length > 0);
+    assert.deepEqual(Object.keys(messages), [...Object.keys(messages)].sort(), locale + ' locale keys must remain sorted');
   }
 });
