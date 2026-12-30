@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { AgentTemplateLike, BotConfigLike, PublishedAgentLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactDisplayValue } from './displayValueRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
 interface Props {
@@ -117,7 +118,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
       setLoading(false);
     }
@@ -143,7 +144,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       setNotice(t('marketplace.createdOk', { name: bot.name }));
       onBotInstalled(bot);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -159,7 +160,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       await load();
       onBotInstalled(bot);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -182,7 +183,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       await window.openBot.uninstallMarketplace(entry.id);
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -202,7 +203,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       setPublishDescription('');
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('marketplace.loadError'));
+      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
       setBusyId(null);
     }
@@ -223,7 +224,15 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       <p className="hint">{t('marketplace.localNote')}</p>
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p
+            className="error"
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            data-testid="agent-marketplace-error"
+          >
+            {error}
+          </p>
           {/* v0.71 (audit): the marketplace load had a loading line and
               an error but no retry — leaving the view was the only way
               to reload. */}
@@ -232,7 +241,17 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
           </button>
         </>
       )}
-      {notice && <p className="success">{notice}</p>}
+      {notice && (
+        <p
+          className="success"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="agent-marketplace-status"
+        >
+          {notice}
+        </p>
+      )}
 
       <section className="card">
         <h3>{t('marketplace.templatesTitle')}</h3>
