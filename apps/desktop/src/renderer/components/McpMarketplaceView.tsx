@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type {
   McpMarketplaceProbeResultLike,
   McpMarketplaceServerLike,
@@ -47,6 +47,7 @@ interface Props {
  */
 export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
   const t = useT();
+  const toolsDisclosureBaseId = useId();
   const [compactViewport, setCompactViewport] = useState(() => window.innerWidth <= 600);
 
   // Electron's emulated visual viewport can differ from the CSS layout viewport.
@@ -982,6 +983,7 @@ export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
         const installedNow = isInstalled(server);
         const steps = nextSteps[server.id] ?? [];
         const expanded = expandedId === server.id;
+        const toolsRegionId = `${toolsDisclosureBaseId}-server-${encodeURIComponent(server.id)}`;
         const probe = toolsById[server.id];
         const probing = toolsLoadingId === server.id;
         const updateInfo = updateOf(server);
@@ -1078,64 +1080,74 @@ export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
                 </span>
               )}
               <button
+                type="button"
                 className="btn secondary"
+                aria-expanded={expanded}
+                aria-label={`${expanded ? t('mcp.hideTools') : t('mcp.viewTools')}: ${server.name}`}
+                aria-controls={toolsRegionId}
                 disabled={probing}
                 onClick={() => void toggleTools(server)}
               >
                 {expanded ? t('mcp.hideTools') : t('mcp.viewTools')}
               </button>
             </div>
-            {expanded && (
-              <div className="mcp-marketplace-card__tools">
-                <p className="hint">{t('mcp.toolsSource', { source: sourceOf(server) })}</p>
-                {probing && <p>{t('mcp.toolsLoading')}</p>}
-                {!probing && probe?.status === 'needs-key' && (
-                  <p className="hint">{t('mcp.toolsNeedsKey')}</p>
-                )}
-                {!probing && probe?.status === 'error' && (
-                  <p className="error">
-                    {t('mcp.toolsLoadError', { message: String(redactToolEventValue(probe.error ?? '')) })}
-                  </p>
-                )}
-                {!probing && probe?.status === 'ok' && probe.tools.length === 0 && (
-                  <p className="empty">{t('mcp.toolsEmpty')}</p>
-                )}
-                {/* v0.73: a -32602 tools/list rejection still probes
-                    'ok' with no tools — show the warning the probe
-                    collected so the empty list is explained instead
-                    of looking like a server with no tools. */}
-                {!probing && probe?.status === 'ok' && (probe.warnings ?? []).map((w) => (
-                  <p key={`${w.method}-${w.code}`} className="hint" data-testid="marketplace-probe-warning">
-                    {String(redactToolEventValue(w.message))}
-                  </p>
-                ))}
-                {!probing && probe?.status === 'ok' && probe.tools.length > 0 && (
-                  <div>
-                    <strong>{t('mcp.toolsTitle', { count: String(probe.tools.length) })}</strong>
-                    {probe.truncated && <p className="hint">{t('mcp.toolsTruncated')}</p>}
-                    {probe.tools.map((tool) => {
-                      const { paramNames, required } = toolParamSummary(tool);
-                      return (
-                        <div key={tool.name} className="card mcp-marketplace-tool">
-                          <code>{tool.name}</code>
-                          {tool.description && <p>{tool.description}</p>}
-                          {paramNames.length === 0 ? (
-                            <p className="hint">{t('mcp.toolsNoParams')}</p>
-                          ) : (
-                            <p className="hint">
-                              {t('mcp.toolsParams')} <code>{paramNames.join(', ')}</code>
-                              {required.length > 0 && (
-                                <> ({t('mcp.toolsRequired', { names: required.join(', ') })})</>
-                              )}
-                            </p>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
+            <div
+              id={toolsRegionId}
+              hidden={!expanded}
+              style={{ display: expanded ? 'block' : 'none' }}
+            >
+              {expanded ? (
+                <div className="mcp-marketplace-card__tools">
+                  <p className="hint">{t('mcp.toolsSource', { source: sourceOf(server) })}</p>
+                  {probing && <p>{t('mcp.toolsLoading')}</p>}
+                  {!probing && probe?.status === 'needs-key' && (
+                    <p className="hint">{t('mcp.toolsNeedsKey')}</p>
+                  )}
+                  {!probing && probe?.status === 'error' && (
+                    <p className="error">
+                      {t('mcp.toolsLoadError', { message: String(redactToolEventValue(probe.error ?? '')) })}
+                    </p>
+                  )}
+                  {!probing && probe?.status === 'ok' && probe.tools.length === 0 && (
+                    <p className="empty">{t('mcp.toolsEmpty')}</p>
+                  )}
+                  {/* v0.73: a -32602 tools/list rejection still probes
+                      'ok' with no tools — show the warning the probe
+                      collected so the empty list is explained instead
+                      of looking like a server with no tools. */}
+                  {!probing && probe?.status === 'ok' && (probe.warnings ?? []).map((w) => (
+                    <p key={`${w.method}-${w.code}`} className="hint" data-testid="marketplace-probe-warning">
+                      {String(redactToolEventValue(w.message))}
+                    </p>
+                  ))}
+                  {!probing && probe?.status === 'ok' && probe.tools.length > 0 && (
+                    <div>
+                      <strong>{t('mcp.toolsTitle', { count: String(probe.tools.length) })}</strong>
+                      {probe.truncated && <p className="hint">{t('mcp.toolsTruncated')}</p>}
+                      {probe.tools.map((tool) => {
+                        const { paramNames, required } = toolParamSummary(tool);
+                        return (
+                          <div key={tool.name} className="card mcp-marketplace-tool">
+                            <code>{tool.name}</code>
+                            {tool.description && <p>{tool.description}</p>}
+                            {paramNames.length === 0 ? (
+                              <p className="hint">{t('mcp.toolsNoParams')}</p>
+                            ) : (
+                              <p className="hint">
+                                {t('mcp.toolsParams')} <code>{paramNames.join(', ')}</code>
+                                {required.length > 0 && (
+                                  <> ({t('mcp.toolsRequired', { names: required.join(', ') })})</>
+                                )}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ) : null}
+            </div>
             {steps.length > 0 && (
               <div className="mcp-marketplace-card__next-steps">
                 <strong>{t('mcp.nextStepsTitle')}</strong>
