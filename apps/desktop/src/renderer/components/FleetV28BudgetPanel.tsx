@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -96,6 +96,7 @@ function meterBarColor(level: FleetV28BudgetRowView['level']): string {
 
 export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetPanelView }) {
   const t = useT();
+  const disclosureBaseId = useId();
   const [expanded, setExpanded] = useState<string | null>(null);
   const view = panel ?? demoFleetV28BudgetPanel();
   const topSpender = view.meters.length > 0 ? view.meters[0] : null;
@@ -124,12 +125,15 @@ export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetP
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {view.meters.map((row) => {
             const isOpen = expanded === row.conversationId;
+            const detailsId = `${disclosureBaseId}-budget-${encodeURIComponent(row.conversationId)}`;
             const pct = row.percentUsed ?? 0;
             return (
               <li key={row.conversationId}>
                 <button
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : row.conversationId)}
+                  aria-expanded={isOpen}
+                  aria-controls={detailsId}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
                   <strong>{row.conversationId}</strong> — {t('fleet.v28.sessionCost')}: ${row.costUsd.toFixed(4)} ·{' '}
@@ -147,7 +151,7 @@ export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetP
                 >
                   <div style={{ width: `${row.capUsd === null ? 100 : Math.min(100, pct)}%`, height: '100%', background: meterBarColor(row.level) }} />
                 </div>
-                {isOpen && (
+                <div id={detailsId} hidden={!isOpen} style={{ display: isOpen ? 'block' : 'none' }}>
                   <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
                     <dt>{t('fleet.v28.conversation')}</dt><dd style={{ margin: 0 }}>{row.conversationId}</dd>
                     <dt>{t('fleet.v28.profile')}</dt><dd style={{ margin: 0 }}>{row.profileId}</dd>
@@ -163,7 +167,7 @@ export default function FleetV28BudgetPanel({ panel }: { panel?: FleetV28BudgetP
                       </>
                     )}
                   </dl>
-                )}
+                </div>
               </li>
             );
           })}
