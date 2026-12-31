@@ -29,7 +29,7 @@ interface Props {
 }
 
 /**
- * Approval tray (UI-9): the separate home for every decision card —
+ * Approval tray (UI-9): the separate home for every decision card — 
  * tool approvals, CLI-engine permissions and run interrupts — from ALL
  * bots, instead of piling them under the open chat (the v0.50 layout
  * the parity review flagged as C7: a card from another bot sat under
@@ -59,7 +59,14 @@ export default function ApprovalTray({
       <div className="approval-tray-head">
         <h2>
           {t('approval.trayTitle')}{' '}
-          <span className="badge approval" data-testid="approval-tray-count">
+          <span
+            className="badge approval"
+            data-testid="approval-tray-count"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            aria-label={`${t('approval.trayTitle')}: ${total}`}
+          >
             {total}
           </span>
         </h2>
