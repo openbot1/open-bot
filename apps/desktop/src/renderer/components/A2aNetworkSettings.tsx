@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactIntegrationErrorMessage } from './integrationOperationsErrorRedaction';
 import {
   canEditA2aNetworkPolicy,
   canSaveA2aNetworkPolicy,
@@ -56,7 +57,7 @@ export default function A2aNetworkSettings() {
     } catch (e) {
       if (!mountedRef.current || generation !== loadGenerationRef.current) return;
       setPolicyLoaded(false);
-      setError(e instanceof Error ? e.message : tRef.current('a2a.v097.networkLoadError'));
+      setError(redactIntegrationErrorMessage(e, tRef.current('a2a.v097.networkLoadError')));
     } finally {
       if (mountedRef.current && generation === loadGenerationRef.current) setLoading(false);
     }
@@ -101,7 +102,7 @@ export default function A2aNetworkSettings() {
         generation,
         currentGeneration: saveGenerationRef.current,
       })) return;
-      setError(e instanceof Error ? e.message : tRef.current('a2a.v097.networkLoadError'));
+      setError(redactIntegrationErrorMessage(e, tRef.current('a2a.v097.networkLoadError')));
     } finally {
       if (shouldApplyA2aPolicySave({
         mounted: mountedRef.current,
@@ -124,7 +125,7 @@ export default function A2aNetworkSettings() {
       <h3>{t('a2a.v097.networkTitle')}</h3>
       <p style={{ color: 'var(--text-dim)' }}>{t('a2a.v097.networkIntro')}</p>
       {loading && <p>{t('a2a.loading')}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {!policyLoaded && !loading && (
         <button className="btn secondary" onClick={() => void loadPolicy()} disabled={loading || saving}>
           {t('a2a.retry')}
