@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type {
   BotConfigLike,
   FleetStatusView,
@@ -48,6 +48,7 @@ interface Props {
 
 export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const t = useT();
+  const versionsDisclosureBaseId = useId();
   const [entries, setEntries] = useState<MarketplaceV2EntryView[]>([]);
   const [categories, setCategories] = useState<string[]>([]);
   const [query, setQuery] = useState('');
@@ -340,7 +341,14 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
               ))}
             </div>
             <div className="row" style={{ gap: 8, marginTop: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <button className="btn secondary" onClick={() => void handleToggleVersions(entry)}>
+              <button
+                type="button"
+                className="btn secondary"
+                aria-expanded={expandedVersionsId === entry.id}
+                aria-label={`${t('botMarketplace.versions')}: ${entry.name}`}
+                aria-controls={`${versionsDisclosureBaseId}-versions-${encodeURIComponent(entry.id)}`}
+                onClick={() => void handleToggleVersions(entry)}
+              >
                 {t('botMarketplace.versions')}
               </button>
               {workspaces.length > 0 && (
@@ -365,17 +373,23 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                 </>
               )}
             </div>
-            {expandedVersionsId === entry.id && (
-              <div style={{ marginTop: 8, fontSize: 13, color: '#555' }}>
-                {(versionsByEntry[entry.id] ?? []).length === 0 && <div>{t('botMarketplace.noVersions')}</div>}
-                {(versionsByEntry[entry.id] ?? []).map((v) => (
-                  <div key={v.version}>
-                    <strong>v{v.version}</strong> · {new Date(v.at).toLocaleDateString()}
-                    {v.changelog ? ` — ${v.changelog}` : ''}
-                  </div>
-                ))}
-              </div>
-            )}
+            <div
+              id={`${versionsDisclosureBaseId}-versions-${encodeURIComponent(entry.id)}`}
+              hidden={expandedVersionsId !== entry.id}
+              style={{ display: expandedVersionsId === entry.id ? 'block' : 'none', marginTop: 8, fontSize: 13, color: '#555' }}
+            >
+              {expandedVersionsId === entry.id ? (
+                <>
+                  {(versionsByEntry[entry.id] ?? []).length === 0 && <div>{t('botMarketplace.noVersions')}</div>}
+                  {(versionsByEntry[entry.id] ?? []).map((v) => (
+                    <div key={v.version}>
+                      <strong>v{v.version}</strong> · {new Date(v.at).toLocaleDateString()}
+                      {v.changelog ? ` — ${v.changelog}` : ''}
+                    </div>
+                  ))}
+                </>
+              ) : null}
+            </div>
           </div>
         ))}
     </div>
