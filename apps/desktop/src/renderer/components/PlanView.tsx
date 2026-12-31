@@ -657,7 +657,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             >
               <strong>{t('planner.stuckTitle')}</strong>
               <div>{stuckReasonLabel(stuckShown.reason)}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{redactPlanErrorText(stuckShown.detail, t('planner.actionError'))}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{redactPlanErrorText(stuckShown.detail, '')}</div>
               <div style={{ fontSize: 13, marginTop: 4 }}>
                 {t('planner.stuckSuggestions')}: {stuckShown.suggestions.map((s) => t(`planner.suggestion.${s}`)).join(' · ')}
               </div>
