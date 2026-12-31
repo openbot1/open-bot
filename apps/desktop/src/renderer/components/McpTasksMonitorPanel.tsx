@@ -232,10 +232,11 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                   </p>
                 )}
                 <div className="row" style={{ marginTop: 8 }}>
-                  {(task.status === 'completed' || task.error) && (
+                  {task.status === 'completed' && task.result !== undefined && (
                     <button
                       className="btn secondary"
                       aria-expanded={expanded}
+                      aria-label={`${expanded ? t('mcpMonitor.hideDetails') : t('mcpMonitor.details')}: ${task.label}`}
                       aria-controls={detailsId}
                       onClick={() => setExpandedKey(expanded ? null : key)}
                       data-testid={`mcp-monitor-details-${task.key}`}
