@@ -32,6 +32,9 @@
 .plan-workspace__form .btn { align-self:flex-start; }
 .plan-workspace__form > div { min-width:0; }
 .plan-workspace__notice { max-width:1160px; margin:14px auto 0; padding:10px 0 10px 12px; border:0; border-left:2px solid var(--accent); border-radius:0; color:var(--text); background:transparent; }
+.plan-workspace__notice:empty { margin:0 auto; padding:0; border-left:0; }
+.plan-workspace__error { max-width:1160px; margin:14px auto 0; padding:10px 0 10px 12px; border:0; border-left:2px solid var(--danger); border-radius:0; color:var(--text); background:transparent; }
+.plan-workspace__step-error { margin-top:3px; font-size:13px; color:var(--danger); }
 .plan-workspace__list-section { max-width:1160px; margin:26px auto 0; }
 .plan-workspace__plan-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:8px; }
 .plan-workspace__plan-chip { display:flex; width:100%; min-width:0; min-height:42px; align-items:center; justify-content:space-between; gap:12px; padding:9px 4px; text-align:left; border:0; border-bottom:1px solid var(--border); border-radius:0; background:transparent; }
