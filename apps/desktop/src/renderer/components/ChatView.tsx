@@ -2242,6 +2242,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
           onClick={() => void toggleMemo()}
           disabled={status !== 'idle' || memoBusy}
           title={t('voice.memoHint')}
+          aria-pressed={memoRecording}
         >
           {memoRecording ? t('voice.memoStop') : t('voice.memoRecord')}
         </button>
