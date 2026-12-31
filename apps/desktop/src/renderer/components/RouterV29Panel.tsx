@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactRouterHealthError } from './routerV29ErrorRedaction';
 
 /**
  * Router v29 panel (v1.42, Team T5) — model catalog refresh, routing
@@ -234,7 +235,7 @@ export default function RouterV29Panel({
             {h.provider}: {t(healthLabelKey(h.status))}
             {h.lastLatencyMs !== null ? ` · ${h.lastLatencyMs}ms` : ''}
             {h.uptimeRatio !== null ? ` · ${Math.round(h.uptimeRatio * 100)}%` : ''}
-            {h.lastError ? ` · ${h.lastError}` : ''}
+            {h.lastError ? ` · ${redactRouterHealthError(h.lastError)}` : ''}
           </li>
         ))}
       </ul>
