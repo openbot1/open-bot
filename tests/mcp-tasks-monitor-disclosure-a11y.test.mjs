@@ -11,7 +11,11 @@ test('MCP task result details expose expanded state and a persistent task-specif
   assert.ok(source.includes("import { useCallback, useEffect, useId, useState } from 'react'"));
   assert.ok(source.includes('const disclosureBaseId = useId();'));
   assert.ok(source.includes('const detailsId = `${disclosureBaseId}-task-${encodeURIComponent(key)}`;'));
+  assert.ok(source.includes("task.status === 'completed' && task.result !== undefined && ("));
   assert.ok(source.includes('aria-expanded={expanded}'));
+  assert.ok(source.includes("aria-label={`${expanded ? t('mcpMonitor.hideDetails') : t('mcpMonitor.details')}: ${task.label}`}"));
+  assert.ok(!source.includes('(task.status === \'completed\' || task.error) && ('));
+  assert.ok(source.includes("task.error !== undefined && task.error !== ''"));
   assert.ok(source.includes('aria-controls={detailsId}'));
   assert.ok(source.includes('id={detailsId}'));
   assert.ok(source.includes('hidden={!expanded}'));
