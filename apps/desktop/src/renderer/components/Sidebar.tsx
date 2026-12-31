@@ -20,14 +20,6 @@ interface ThreadDeleteDialogProps {
 
 function ThreadDeleteDialog({ thread, opener, onCancel, onConfirm }: ThreadDeleteDialogProps) {
   const t = useT();
-  const wasCollapsedRef = useRef(collapsed);
-  useLayoutEffect(() => {
-    const wasCollapsed = wasCollapsedRef.current;
-    wasCollapsedRef.current = collapsed;
-    if (!wasCollapsed || collapsed) return;
-    const scrollRegion = document.getElementById('workspace-sidebar-scroll');
-    if (scrollRegion) scrollRegion.scrollTop = 0;
-  }, [collapsed]);
   const titleId = useId();
   const messageId = useId();
   const { dialogRef, focusFallbackOnClose } = useModalFocus({
@@ -162,6 +154,14 @@ interface Props {
 
 export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, onSelect, onCreate, onEdit, onDelete, onClone, botMeta = {}, onTogglePin, onToggleHide, onCopyConversationId, onOpenDashboard, onOpenPlanner, onOpenSettings, onOpenQuickFind, onOpenMarketplace, onOpenMcpMarketplace, onOpenMcpApps, onOpenMcpTasks, onOpenMcpTasksMonitor, onOpenDoctorTeam, onOpenA2a, onOpenTeam, onOpenComputers, onOpenFleet, onOpenAcpControl, onOpenAgentTeams, onOpenAgentTeamsV2, onOpenAgentTeamsV3, onOpenFleetConsole, onOpenBotMarketplace, onOpenPluginMarketplace, onOpenGroupChat, onOpenChannels, onOpenSkills, onOpenMemory, onOpenCanvas, onOpenAutomations, onOpenTools, onOpenInternetData, onOpenEventLog, onOpenVoiceSessions, onOpenEventStream, onOpenEvalHarness, onOpenEvalV111, onOpenEvalFleet, onOpenRunLog, onOpenAgUi, onOpenHarness2, onOpenConnectedApps, threads, selectedThreadId, threadSearchResults, onSelectThread, onCreateThread, onRenameThread, onDeleteThread, onSearchThreads, runningBotIds, pendingCounts, collapsed, onToggleCollapse }: Props) {
   const t = useT();
+  const wasCollapsedRef = useRef(collapsed);
+  useLayoutEffect(() => {
+    const wasCollapsed = wasCollapsedRef.current;
+    wasCollapsedRef.current = collapsed;
+    if (!wasCollapsed || collapsed) return;
+    const scrollRegion = document.getElementById('workspace-sidebar-scroll');
+    if (scrollRegion) scrollRegion.scrollTop = 0;
+  }, [collapsed]);
   // v0.59 (UI-5): thread search box + inline rename + delete confirm
   // (in-app modal, never window.confirm).
   const [query, setQuery] = useState('');
