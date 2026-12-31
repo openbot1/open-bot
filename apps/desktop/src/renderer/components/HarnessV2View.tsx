@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactHarnessV2ErrorMessage } from './harnessV2ErrorRedaction';
 
 interface Props {
   bots: BotConfigLike[];
@@ -231,7 +232,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       setHealth(asHealthList(healthList));
       setEvents(asEventList(tail));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.loadError')));
     } finally {
       if (showLoading) setLoading(false);
     }
@@ -409,7 +410,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       setFormMessage('');
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.createError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.createError')));
     }
   };
 
@@ -418,7 +419,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.setHarnessRoutineEnabled(routine.id, !routine.enabled);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.loadError')));
     }
   };
 
@@ -427,7 +428,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.runHarnessRoutineNow(routine.id);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.loadError')));
     }
   };
 
@@ -440,7 +441,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       await window.openBot.retryHarnessRoutineRun(failed.id);
       await loadAll();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.loadError')));
     }
   };
 
@@ -463,7 +464,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       }
       await loadAll(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('harness2.loadError'));
+      setError(redactHarnessV2ErrorMessage(e, t('harness2.loadError')));
     } finally {
       deleteInFlightRef.current = false;
       setDeleteInFlight(false);
@@ -485,7 +486,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
       </div>
       <p className="view-intro">{t('harness2.intro')}</p>
       {error !== '' && (
-        <div className="error-banner" role="alert">
+        <div className="error-banner" role="alert" aria-live="assertive" aria-atomic="true">
           {error}
           <button type="button" className="btn-ghost" onClick={refreshTab}>
             {t('harness2.retry')}
@@ -545,7 +546,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                       {latest && (
                         <div>
                           {t('harness2.latestRun')}: {statusLabel(latest.status)} ({latest.attempt}/{latest.maxAttempts})
-                          {latest.error ? ` — ${latest.error.slice(0, 200)}` : ''}
+                          {latest.error ? ` — ${redactHarnessV2ErrorMessage(latest.error, t('harness2.loadError')).slice(0, 200)}` : ''}
                         </div>
                       )}
                     </div>
