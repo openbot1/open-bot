@@ -8,6 +8,7 @@ import type {
   FleetConsoleUserView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactFleetConsoleErrorMessage } from './fleetConsoleErrorRedaction';
 // v1.03 (Team T6): overview + scheduling tabs live in their own files.
 import FleetOverviewTab from './FleetOverviewTab';
 import FleetScheduleTab from './FleetScheduleTab';
@@ -127,7 +128,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setOverview(ov);
       setUsers(us);
     } catch (err) {
-      setError((err as Error).message || t('fleetConsole.loadError'));
+      setError(redactFleetConsoleErrorMessage(err, t('fleetConsole.loadError')));
     } finally {
       setLoading(false);
     }
@@ -178,7 +179,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setNewDisplayName('');
       setNewRole('viewer');
     } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+      setActionError(redactFleetConsoleErrorMessage(err, t('fleetConsole.addUserError')));
     } finally {
       setBusy(false);
     }
@@ -195,7 +196,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       if (!updated) throw new Error(t('fleetConsole.addUserError'));
       setUsers((prev) => prev.map((u) => (u.userId === userId ? updated : u)));
     } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+      setActionError(redactFleetConsoleErrorMessage(err, t('fleetConsole.addUserError')));
     }
   }
 
@@ -213,7 +214,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setUsers((prev) => prev.filter((u) => u.userId !== userId));
       setConfirmRemoveUserId(null);
     } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.addUserError'));
+      setActionError(redactFleetConsoleErrorMessage(err, t('fleetConsole.addUserError')));
     } finally {
       setBusy(false);
     }
@@ -245,7 +246,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setNotice(t('fleetConsole.quotaSaved'));
       await load();
     } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.quotaError'));
+      setActionError(redactFleetConsoleErrorMessage(err, t('fleetConsole.quotaError')));
     } finally {
       setBusy(false);
     }
@@ -260,7 +261,7 @@ export default function FleetConsoleView({ onBack }: Props) {
       setNotice(t('fleetConsole.quotaRemoved'));
       await load();
     } catch (err) {
-      setActionError((err as Error).message || t('fleetConsole.quotaError'));
+      setActionError(redactFleetConsoleErrorMessage(err, t('fleetConsole.quotaError')));
     } finally {
       setBusy(false);
     }
@@ -306,9 +307,9 @@ export default function FleetConsoleView({ onBack }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
+      {error && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {actionError && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{actionError}</p>}
 
       {!loading && !error && tab === 'bots' && (
         <div>
