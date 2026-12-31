@@ -340,14 +340,14 @@ test('renderer: manual probe overlapping a quiet refresh does not wedge loading'
 
   // Hold a quiet visibility refresh open, then click the manual button while
   // that request owns the in-flight guard.
-  assert.equal(await evalJs(`() => {
+  assert.equal(await evalJs(`(() => {
     // Electron CI can keep the test window backgrounded. This scenario is
     // specifically exercising the visible-tab quiet refresh contract.
     Object.defineProperty(document, 'hidden', { configurable: true, value: false });
     window.__holdNextProbe = true;
     document.dispatchEvent(new Event('visibilitychange'));
     return document.hidden === false;
-  }`), true, 'triggering a quiet visibility refresh while the document is visible');
+  })()`), true, 'triggering a quiet visibility refresh while the document is visible');
   await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
 
   assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
