@@ -140,7 +140,7 @@ async function connectCdp() {
     if (ok) return;
     await sleep(500);
   }
-  throw new Error('harness did not expose mount functions within 30s);
+  throw new Error('harness did not expose mount functions within 30s');
 }
 async function launchHarness() {
   fs.writeFileSync(path.join(tmpDir, 'package.json'), JSON.stringify({
