@@ -62,6 +62,7 @@ import AppErrorBanner from './components/AppErrorBanner';
 import UpdateBanner from './components/UpdateBanner';
 import CheckpointPanel from './components/CheckpointPanel';
 import OnboardingView from './components/OnboardingView';
+import { redactDisplayValue } from './components/displayValueRedaction';
 import CommandPalette from './components/CommandPalette';
 import DashboardView from './components/DashboardView';
 import PlanView from './components/PlanView';
@@ -235,6 +236,7 @@ export default function App() {
     }
   });
   const [sampleCreating, setSampleCreating] = useState(false);
+  const sampleCreatingRef = useRef(false);
   const [sampleError, setSampleError] = useState<string | null>(null);
   // v0.62 (UI-13): command palette (Cmd/Ctrl+K) + text the palette asks
   // the composer to insert (a picked slash command). `nonce` dedupes:
@@ -1311,6 +1313,10 @@ export default function App() {
 
   /** v0.60 (UI-10): one-click sample bot from the built-in templates. */
   const createSampleBot = async () => {
+    // React's disabled state is rendered on the next frame; close the same-tick
+    // re-entry window so repeated clicks cannot create duplicate sample bots.
+    if (sampleCreatingRef.current) return;
+    sampleCreatingRef.current = true;
     setSampleError(null);
     setSampleCreating(true);
     try {
@@ -1324,8 +1330,11 @@ export default function App() {
       }
       await saveBot(buildSampleBotConfig(templates, t('onboarding.sampleBotName')));
     } catch (e) {
-      setSampleError(e instanceof Error ? e.message : t('app.loadBotsError'));
+      const rawError = e instanceof Error ? e.message : t('app.loadBotsError');
+      const safeError = redactDisplayValue(rawError);
+      setSampleError(typeof safeError === 'string' ? safeError : t('app.loadBotsError'));
     } finally {
+      sampleCreatingRef.current = false;
       setSampleCreating(false);
     }
   };
