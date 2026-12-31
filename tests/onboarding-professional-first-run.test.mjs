@@ -89,8 +89,8 @@ test('sample bot creation is single-flight and always clears its synchronous gua
 });
 
 test('the app shell stays viewport-bounded so onboarding has one vertical scroll owner', () => {
-  assert.match(appStyles, /html, body, #root \{[^}]*height: 100%;[^}]*overflow: hidden;/);
-  assert.match(appStyles, /\.main \{[^}]*min-height: 0;/);
+  assert.match(appStyles, /\.app \{[^}]*height: 100vh;[^}]*overflow: hidden;/);
+  assert.match(appStyles, /\.main \{[^}]*display: flex;[^}]*min-width: 0;/);
 });
 
 test('onboarding presentation is responsive and supports reduced motion and forced colors', () => {
