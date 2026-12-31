@@ -21,6 +21,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BotConfigLike,
   MemoryV5BiTemporalRowView,
@@ -70,7 +71,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       setContradictions(res.contradictionGroups);
       setRuns(res.recentConsolidationRuns);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       setNotice(`${t('memory.v5.consolidatedOk')} ${res.healthSummary}`);
       await loadHealth(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.consolidateError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v5.consolidateError')));
     } finally {
       setConsolidating(false);
     }
@@ -110,7 +111,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       });
       setBiTemporalRows(rows);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v5.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
     } finally {
       setQuerying(false);
     }
@@ -154,7 +155,7 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
       {loading ? (
         <p className="hint">{t('memory.v5.refresh')}…</p>
       ) : error ? (
-        <p className="error" data-testid="memory-v5-error">
+        <p className="error" data-testid="memory-v5-error" role="alert" aria-live="assertive" aria-atomic="true">
           {error}
         </p>
       ) : health ? (
