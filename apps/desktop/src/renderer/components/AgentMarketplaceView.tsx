@@ -11,8 +11,23 @@ interface Props {
   onBotInstalled: (bot: BotConfigLike) => void;
 }
 
+const EMPTY_LIVE_REGION_STYLE = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+} as const;
+
 export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: Props) {
   const t = useT();
+  const publishFormBaseId = useId();
+  const publishBotSelectId = `${publishFormBaseId}-bot`;
+  const publishDescriptionInputId = `${publishFormBaseId}-description`;
   const [templates, setTemplates] = useState<AgentTemplateLike[]>([]);
   const [published, setPublished] = useState<PublishedAgentLike[]>([]);
   const [loading, setLoading] = useState(true);
@@ -226,31 +241,29 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       <button type="button" className="btn secondary" data-testid="marketplace-view-back" onClick={onBack}>{t('marketplace.back')}</button>
       <h2>{t('marketplace.title')}</h2>
       <p className="hint">{t('marketplace.localNote')}</p>
+      <p
+        className={error ? 'error' : undefined}
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        data-testid="agent-marketplace-error"
+        style={error ? undefined : EMPTY_LIVE_REGION_STYLE}
+      >
+        {error}
+      </p>
       {error && (
-        <>
-          <p
-            className="error"
-            role="alert"
-            aria-live="assertive"
-            aria-atomic="true"
-            data-testid="agent-marketplace-error"
-          >
-            {error}
-          </p>
-          {/* v0.71 (audit): the marketplace load had a loading line and
-              an error but no retry — leaving the view was the only way
-              to reload. */}
-          <button className="btn secondary" data-testid="marketplace-retry" onClick={() => void load()}>
-            {t('marketplace.retry')}
-          </button>
-        </>
+        /* Keep retry conditional; the alert live region above remains mounted. */
+        <button className="btn secondary" data-testid="marketplace-retry" onClick={() => void load()}>
+          {t('marketplace.retry')}
+        </button>
       )}
       <p
-        className="success"
+        className={notice ? 'success' : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-testid="agent-marketplace-status"
+        style={notice ? undefined : EMPTY_LIVE_REGION_STYLE}
       >
         {notice}
       </p>
@@ -331,14 +344,17 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       <section className="card">
         <h3>{t('marketplace.publishTitle')}</h3>
         <div className="field">
-          <select value={publishBotId} onChange={(e) => setPublishBotId(e.target.value)}>
+          <label htmlFor={publishBotSelectId}>{t('marketplace.publishBotLabel')}</label>
+          <select id={publishBotSelectId} value={publishBotId} onChange={(e) => setPublishBotId(e.target.value)}>
             {bots.map((b) => (
               <option key={b.id} value={b.id}>{b.name}</option>
             ))}
           </select>
         </div>
         <div className="field">
+          <label htmlFor={publishDescriptionInputId}>{t('marketplace.publishDescriptionLabel')}</label>
           <input
+            id={publishDescriptionInputId}
             value={publishDescription}
             onChange={(e) => setPublishDescription(e.target.value)}
             placeholder={t('marketplace.publishDescriptionPlaceholder')}
