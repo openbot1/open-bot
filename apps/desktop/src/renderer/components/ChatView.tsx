@@ -1867,19 +1867,30 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
             </div>
             <section className="chat-starter-prompts" data-testid="chat-starter-prompts"
               aria-label={t('workspace.starterPrompts')}>
-              <h3>{t('workspace.starterPrompts')}</h3>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
-                onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptPlan')}</span><span aria-hidden="true">↗</span>
-              </button>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
-                onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptReview')}</span><span aria-hidden="true">↗</span>
-              </button>
-              <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
-                onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
-                <span>{t('workspace.starterPromptSummarize')}</span><span aria-hidden="true">↗</span>
-              </button>
+              <div className="chat-starter-prompts-heading">
+                <h3>{t('workspace.starterPrompts')}</h3>
+                <span aria-hidden="true">01 — 03</span>
+              </div>
+              <div className="chat-starter-prompts-grid">
+                <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
+                  onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  <span className="chat-starter-prompt-index" aria-hidden="true">01 / PLAN</span>
+                  <span className="chat-starter-prompt-copy">{t('workspace.starterPromptPlan')}</span>
+                  <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
+                  onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  <span className="chat-starter-prompt-index" aria-hidden="true">02 / REVIEW</span>
+                  <span className="chat-starter-prompt-copy">{t('workspace.starterPromptReview')}</span>
+                  <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
+                </button>
+                <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
+                  onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  <span className="chat-starter-prompt-index" aria-hidden="true">03 / SUMMARY</span>
+                  <span className="chat-starter-prompt-copy">{t('workspace.starterPromptSummarize')}</span>
+                  <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
             </section>
           </div>
         )}

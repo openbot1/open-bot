@@ -1785,7 +1785,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --danger: #C0392B; --ok: #2E7D4F; --warn: #B7791F; --radius: 12px;
   --rail: #101012; --rail-raised: #1A1A1E; --rail-hover: #232329;
   --rail-text: #F2F0EA; --rail-dim: rgba(242,240,234,.62);
-  --signal: #C8F169; --code-string: #276749; --code-number: #765300; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
+  --signal: #C8F169; --signal-interactive: #526B1B; --code-string: #276749; --code-number: #765300; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
   --surface-muted: #F1EEE6; --surface-hover: #F3F0E8; --surface-active: #EAE5D9;
   --focus-ring: rgba(23,23,26,.28);
   --shadow-pop: 0 16px 40px rgba(23,23,26,.16), 0 2px 8px rgba(23,23,26,.08);
@@ -1798,6 +1798,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --accent: #F2F0EA; --accent-text: #17171A;
   --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
   --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
+  --signal: #C8F169;
+  --signal-interactive: #C8F169;
   --code-string: #86EFAC; --code-number: #F0C75E;
   --focus-ring: rgba(242,240,234,.35);
 }
@@ -1808,6 +1810,8 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
     --accent: #F2F0EA; --accent-text: #17171A;
     --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
     --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
+  --signal: #C8F169;
+    --signal-interactive: #C8F169;
     --code-string: #86EFAC; --code-number: #F0C75E;
     --focus-ring: rgba(242,240,234,.35);
   }
@@ -1815,7 +1819,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 :root[data-theme="paper"] {
   --accent: #4A3220; --accent-text: #FFF8EC;
   --bubble-user: #4A3220; --bubble-user-text: #FFF8EC;
-  --text-dim: #6D6252; --signal: #A98A3D;
+  --text-dim: #6D6252; --signal: #A98A3D; --signal-interactive: #71571B;
   --surface-muted: #F0E8D5; --code-string: #276749; --code-number: #765300;
 }
 
@@ -2454,4 +2458,150 @@ progress::-moz-progress-bar { background: var(--accent); }
   .tool-card-copy:focus-visible {
     outline-color: Highlight;
   }
+}
+
+/* Obsidian & Signal — make the empty-workbench starter actions feel like
+ * compact task surfaces rather than a flat list. Existing prompt copy,
+ * callbacks and composer focus behavior intentionally remain unchanged. */
+.chat-empty-workbench {
+  width: min(920px, 100%);
+  padding: clamp(48px, 7vh, 76px) clamp(20px, 3.5vw, 44px) clamp(40px, 6vh, 64px);
+}
+.chat-empty-workbench h2 {
+  max-width: 18ch;
+  font-size: clamp(34px, 3.8vw, 46px);
+}
+.chat-empty-workbench p { max-width: 640px; }
+.chat-shortcut-hints { margin-top: 20px; }
+.chat-starter-prompts {
+  width: 100%;
+  margin-top: clamp(24px, 3.5vh, 34px);
+  padding-top: 0;
+  border-top: 0;
+}
+.chat-starter-prompts-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 11px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border);
+}
+.chat-starter-prompts-heading h3 {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 740;
+  letter-spacing: .12em;
+}
+.chat-starter-prompts-heading > span {
+  color: var(--text-dim);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .04em;
+}
+.chat-starter-prompts-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.chat-starter-prompts-grid .chat-starter-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto 1fr auto;
+  align-items: start;
+  gap: 12px 8px;
+  min-width: 0;
+  min-height: 116px;
+  padding: 14px 15px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: left;
+  box-shadow: 0 1px 2px rgba(22, 20, 16, .035);
+  transition: border-color .16s ease, background-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.chat-starter-prompt-index {
+  grid-column: 1 / -1;
+  color: var(--text-dim);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .09em;
+}
+.chat-starter-prompt-copy {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 620;
+  line-height: 1.5;
+}
+.chat-starter-prompt-arrow {
+  grid-column: 2;
+  grid-row: 3;
+  align-self: end;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1;
+  transition: color .16s ease, transform .16s ease;
+}
+.chat-starter-prompts-grid .chat-starter-prompt:hover {
+  border-color: color-mix(in srgb, var(--signal) 42%, var(--border));
+  background: var(--surface-hover);
+  color: var(--text);
+  box-shadow: 0 5px 18px rgba(22, 20, 16, .055);
+  transform: translateY(-2px);
+}
+.chat-starter-prompts-grid .chat-starter-prompt:hover .chat-starter-prompt-arrow {
+  color: var(--signal-interactive);
+  transform: translate(2px, -2px);
+}
+.chat-starter-prompts-grid .chat-starter-prompt:focus-visible {
+  outline: 2px solid var(--signal-interactive);
+  outline-offset: 3px;
+  border-color: var(--signal-interactive);
+}
+@media (max-width: 1060px) {
+  .chat-starter-prompts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .chat-starter-prompts-grid .chat-starter-prompt:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .chat-empty-workbench { width: min(720px, 100%); padding: 28px 2px 28px; }
+  .chat-empty-workbench h2 { font-size: 34px; }
+  .chat-starter-prompts { margin-top: 21px; }
+  .chat-starter-prompts-heading { margin-bottom: 8px; padding-top: 12px; }
+  .chat-starter-prompts-grid { grid-template-columns: 1fr; gap: 7px; }
+  .chat-starter-prompts-grid .chat-starter-prompt,
+  .chat-starter-prompts-grid .chat-starter-prompt:last-child {
+    grid-template-columns: 74px minmax(0, 1fr) auto;
+    grid-template-rows: 1fr;
+    align-items: center;
+    min-height: 68px;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .chat-starter-prompt-index {
+    grid-column: 1;
+    grid-row: 1;
+    font-size: 9px;
+    white-space: nowrap;
+  }
+  .chat-starter-prompt-copy {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .chat-starter-prompt-arrow { grid-column: 3; grid-row: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-starter-prompts-grid .chat-starter-prompt,
+  .chat-starter-prompt-arrow { transition: none; }
+  .chat-starter-prompts-grid .chat-starter-prompt:hover { transform: none; }
 }
