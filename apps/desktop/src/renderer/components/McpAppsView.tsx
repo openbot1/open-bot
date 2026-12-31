@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type { McpAppFullViewLike, McpAppViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { safeMcpAppsErrorMessage } from './mcpAppsErrorRedaction';
@@ -34,6 +34,7 @@ export default function McpAppsView({ onBack }: Props) {
   const [approvedId, setApprovedId] = useState<string | null>(null);
   // v1.14 (Team T6): toggle the MCP Apps panel v11 (gallery, template,
   // permissions, CSP). Hidden by default (progressive disclosure).
+  const v11PanelRegionId = useId();
   const [showV11Panel, setShowV11Panel] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -142,12 +143,19 @@ export default function McpAppsView({ onBack }: Props) {
         <button className="btn secondary" onClick={() => void openSample()} disabled={busy}>
           {t('mcpApps.openSample')}
         </button>
-        <button className="btn secondary" onClick={() => setShowV11Panel((v) => !v)}>
+        <button
+          className="btn secondary"
+          aria-expanded={showV11Panel}
+          aria-controls={v11PanelRegionId}
+          onClick={() => setShowV11Panel((v) => !v)}
+        >
           {t('mcpAppsPanelV11.title')}
         </button>
         <span style={{ color: 'var(--text-dim)' }}>{t('mcpApps.appsCount', { count: String(apps.length) })}</span>
       </div>
-      {showV11Panel && <McpAppsPanelV11 />}
+      <div id={v11PanelRegionId} hidden={!showV11Panel} style={{ display: showV11Panel ? 'block' : 'none' }}>
+        {showV11Panel ? <McpAppsPanelV11 /> : null}
+      </div>
       {error !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-apps-error">{error}</p>}
       {loading ? (
         <p className="empty">{t('mcpApps.loading')}</p>
