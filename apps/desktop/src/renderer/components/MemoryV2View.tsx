@@ -19,6 +19,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BotConfigLike,
   MemoryV2GraphView,
@@ -67,7 +68,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setSleep(s);
       setProvenance(p);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryV2.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memoryV2.loadError')));
     } finally {
       setLoading(false);
     }
@@ -91,7 +92,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.searchMemoryV2({ botId: activeBot.id, query: query.trim(), topK: 10 });
       setSearch(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryV2.searchError'));
+      setError(redactMemoryErrorMessage(e, t('memoryV2.searchError')));
     } finally {
       setSearching(false);
     }
@@ -109,7 +110,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setSleep((prev) => (prev ? { ...prev, config: next.config } : prev));
       setNotice(t('memoryV2.sleepUpdated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryV2.saveError')));
     }
   };
 
@@ -121,7 +122,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
       setSleep((prev) => (prev ? { ...prev, lastReport: result.report ?? prev.lastReport, stepsSinceLastRun: 0 } : prev));
       setNotice(t('memoryV2.sleepRan', { stored: result.report?.factsStored ?? 0 }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryV2.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryV2.saveError')));
     }
   };
 
@@ -147,7 +148,7 @@ export default function MemoryV2View({ bots, botId, onSelectBot }: Props) {
         </button>
       </div>
       {loading && <p>{t('memory.loading')}</p>}
-      {error !== '' && <p className="error">{error}</p>}
+      {error !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice !== '' && <p>{notice}</p>}
 
       <h3>{t('memoryV2.searchTitle')}</h3>

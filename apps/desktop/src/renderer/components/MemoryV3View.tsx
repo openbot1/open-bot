@@ -20,6 +20,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BotConfigLike,
   MemoryV3BlockVersionView,
@@ -68,7 +69,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       const list = await window.openBot.listMemoryV3Conflicts({ botId: id, action: 'list' });
       setConflicts(Array.isArray(list) ? list : [list]);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     } finally {
       setLoading(false);
     }
@@ -102,7 +103,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
         setNotice(t('memory.v3.resolvedOk'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.resolveError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v3.resolveError')));
     }
   };
 
@@ -122,7 +123,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setContradictions(found);
       if (found.length === 0) setNotice(t('memory.v3.noContradictions'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     } finally {
       setSearching(false);
     }
@@ -141,7 +142,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setVersions(Array.isArray(list) ? list : []);
       if (Array.isArray(list) && list.length === 0) setNotice(t('memory.v3.noVersions'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     }
   };
 
@@ -159,7 +160,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memory.v3.restoredOk'));
       await loadHistory();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.v3.restoreError'));
+      setError(redactMemoryErrorMessage(e, t('memory.v3.restoreError')));
     }
   };
 
@@ -183,7 +184,7 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
         <p className="hint">{t('memory.loading')}</p>
       ) : (
         <>
-          {error !== '' && <p className="error">{error}</p>}
+          {error !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
           {notice !== '' && <p className="hint">{notice}</p>}
 
           <h3>{t('memory.v3.conflictsTitle')}</h3>
