@@ -38,6 +38,6 @@ test('A2A task detail region preserves task metadata and answer/cancel actions',
   ]) {
     assert.ok(source.includes(snippet), 'existing A2A board behavior missing: ' + snippet);
   }
-  assert.ok(source.includes("role="meter""));
+  assert.ok(source.includes('role="meter"'));
   assert.ok(source.includes('aria-valuenow={Math.round(task.progress * 100)}'));
 });
