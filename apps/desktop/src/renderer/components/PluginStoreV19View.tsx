@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -93,6 +93,7 @@ export interface PluginStoreV19ViewProps {
 
 export default function PluginStoreV19View(props: PluginStoreV19ViewProps) {
   const t = useT();
+  const disclosureBaseId = useId();
   const [view] = useState<PluginStoreV19ViewModel>(() => props.view ?? demoPluginStoreV19());
   const [query, setQuery] = useState('');
   const [lifecycleFilter, setLifecycleFilter] = useState<'all' | 'enabled' | 'disabled' | 'installed' | 'uninstalled'>('all');
@@ -181,11 +182,20 @@ export default function PluginStoreV19View(props: PluginStoreV19ViewProps) {
             </tr>
           </thead>
           <tbody>
-            {filtered.map((p) => (
+            {filtered.map((p) => {
+              const isOpen = expandedId === p.pluginId;
+              const detailId = `${disclosureBaseId}-plugin-${encodeURIComponent(p.pluginId)}`;
+              return (
               <Fragment key={p.pluginId}>
                 <tr>
                   <td>
-                    <button type="button" className="btn-ghost" onClick={() => setExpandedId(expandedId === p.pluginId ? null : p.pluginId)}>
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      aria-expanded={isOpen}
+                      aria-controls={detailId}
+                      onClick={() => setExpandedId(isOpen ? null : p.pluginId)}
+                    >
                       {expandedId === p.pluginId ? '▾' : '▸'} {p.name}
                     </button>
                     <div className="plugin-id">{p.pluginId}</div>
@@ -230,33 +240,37 @@ export default function PluginStoreV19View(props: PluginStoreV19ViewProps) {
                     ) : null}
                   </td>
                 </tr>
-                {expandedId === p.pluginId ? (
-                  <tr key={`${p.pluginId}-detail`}>
-                    <td colSpan={6}>
-                      <div>
-                        <strong>{t('pluginV19.tools')}:</strong> {p.tools.join(', ') || '—'}
+                <tr
+                  key={`${p.pluginId}-detail`}
+                  id={detailId}
+                  hidden={!isOpen}
+                  style={{ display: isOpen ? 'table-row' : 'none' }}
+                >
+                  <td colSpan={6}>
+                    <div>
+                      <strong>{t('pluginV19.tools')}:</strong> {p.tools.join(', ') || '—'}
+                    </div>
+                    <div>
+                      <strong>{t('pluginV19.dependsOn')}:</strong> {p.dependsOn.join(', ') || '—'}
+                    </div>
+                    <div>
+                      <strong>{t('pluginV19.lastReason')}:</strong> {p.lastReason}
+                    </div>
+                    {p.dependencyErrors.length > 0 ? (
+                      <div className="plugin-dep-errors">
+                        <strong>{t('pluginV19.dependencyErrors')}:</strong>
+                        <ul>
+                          {p.dependencyErrors.map((e) => (
+                            <li key={e}>{e}</li>
+                          ))}
+                        </ul>
                       </div>
-                      <div>
-                        <strong>{t('pluginV19.dependsOn')}:</strong> {p.dependsOn.join(', ') || '—'}
-                      </div>
-                      <div>
-                        <strong>{t('pluginV19.lastReason')}:</strong> {p.lastReason}
-                      </div>
-                      {p.dependencyErrors.length > 0 ? (
-                        <div className="plugin-dep-errors">
-                          <strong>{t('pluginV19.dependencyErrors')}:</strong>
-                          <ul>
-                            {p.dependencyErrors.map((e) => (
-                              <li key={e}>{e}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : null}
-                    </td>
-                  </tr>
-                ) : null}
+                    ) : null}
+                  </td>
+                </tr>
               </Fragment>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       )}
