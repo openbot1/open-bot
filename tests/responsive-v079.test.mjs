@@ -70,6 +70,9 @@ test('responsive: Sidebar collapse prop + App owns the state', () => {
   assert.ok(sidebar.includes("title={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}"), 'toggle có title theo trạng thái');
   assert.ok(sidebar.includes('aria-expanded={!collapsed}'), 'toggle exposes the expanded/collapsed state');
   assert.ok(sidebar.includes('aria-controls="workspace-sidebar-scroll"'), 'toggle controls the sidebar scroll region');
+  assert.ok(sidebar.includes('const wasCollapsedRef = useRef(collapsed);'), 'Sidebar remembers the previous collapsed state for a post-commit reset');
+  assert.ok(sidebar.includes('useLayoutEffect(() => {'), 'Sidebar resets its scroll region after the expanded layout commits');
+  assert.ok(sidebar.includes('if (scrollRegion) scrollRegion.scrollTop = 0;'), 'expanded sidebar starts at its first primary destination');
   assert.ok(sidebar.includes('data-testid="workspace-tools-toggle"'), 'tools disclosure has a stable current selector');
   assert.ok(sidebar.includes('data-testid="bot-select"'), 'compact agent avatars stay selectable');
   assert.ok(sidebar.includes('sidebar.collapse'), 'dùng key i18n collapse');

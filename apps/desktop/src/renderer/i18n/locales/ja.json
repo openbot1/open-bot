@@ -5921,6 +5921,7 @@
   "palette.openToolsDesc": "ボットのツールを閲覧・切り替え",
   "palette.placeholder": "ボット、スラッシュコマンド、画面を検索…",
   "palette.recent": "最近",
+  "palette.resultCount": "検索結果: {count}",
   "palette.runAutomation": "オートメーションを実行：{name}",
   "palette.runAutomationDesc": "このオートメーションを今すぐ実行",
   "palette.switchModel": "モデルを切り替える",

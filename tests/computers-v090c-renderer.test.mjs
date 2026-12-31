@@ -340,12 +340,19 @@ test('renderer: manual probe overlapping a quiet refresh does not wedge loading'
 
   // Hold a quiet visibility refresh open, then click the manual button while
   // that request owns the in-flight guard.
+  // The handler intentionally ignores refreshes while the document is
+  // hidden. Make the harness model a visible tab explicitly instead of
+  // depending on which Electron window the runner last focused.
+  assert.equal(await evalJs(`(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    return document.hidden;
+  })()`), false, 'quiet refresh test explicitly models a visible document');
   assert.equal(await evalJs(`(() => {
     window.__holdNextProbe = true;
     document.dispatchEvent(new Event('visibilitychange'));
     return true;
   })()`), true, 'triggering a quiet visibility refresh');
-  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 5_000, 'quiet host probe to start');
+  await waitFor(`window.__probeCalls >= 2 && typeof window.__releaseProbe === 'function'`, 15_000, 'quiet host probe to start under CI load');
 
   assert.equal(await evalJs(clickButton('Dò lại máy')), true, 'clicking manual probe during the quiet refresh');
   await waitFor(probeButtonEnabled, 1_500, 'manual probe button must remain enabled while quiet refresh is in flight');

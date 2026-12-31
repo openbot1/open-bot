@@ -5921,6 +5921,7 @@
   "palette.openToolsDesc": "Browse and toggle the bot’s tools",
   "palette.placeholder": "Find bots, slash commands, screens…",
   "palette.recent": "Recent",
+  "palette.resultCount": "Results: {count}",
   "palette.runAutomation": "Run automation: {name}",
   "palette.runAutomationDesc": "Run this automation now",
   "palette.switchModel": "Switch model",

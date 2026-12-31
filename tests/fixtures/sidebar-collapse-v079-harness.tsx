@@ -5,6 +5,7 @@
  * conversation. Every meaningful navigation / conversation action records
  * a callback event so the renderer test can verify behavior, not just markup.
  */
+import { useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import Sidebar from '../../apps/desktop/src/renderer/components/Sidebar';
 import type { BotConfigLike, ThreadView } from '../../apps/desktop/src/renderer/types';
@@ -40,18 +41,10 @@ const record = (type: string, fields: Record<string, unknown> = {}) => {
 };
 const noop = () => undefined;
 
-function mountSidebar(collapsed: boolean): boolean {
-  const el = document.getElementById('root');
-  if (!el) return false;
-  if (root) {
-    root.unmount();
-    root = null;
-  }
+function SidebarHarness({ initialCollapsed }: { initialCollapsed: boolean }) {
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
   const harness = window as HarnessWindow;
-  harness.__selectedBot = null;
-  harness.__sidebarCalls = [];
-  root = createRoot(el);
-  root.render(
+  return (
     <Sidebar
       activeView="chat"
       onOpenChat={() => record('openChat')}
@@ -118,9 +111,23 @@ function mountSidebar(collapsed: boolean): boolean {
       runningBotIds={new Set(['bot-a'])}
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
-      onToggleCollapse={noop}
-    />,
+      onToggleCollapse={() => setCollapsed((value) => !value)}
+    />
   );
+}
+
+function mountSidebar(collapsed: boolean): boolean {
+  const el = document.getElementById('root');
+  if (!el) return false;
+  if (root) {
+    root.unmount();
+    root = null;
+  }
+  const harness = window as HarnessWindow;
+  harness.__selectedBot = null;
+  harness.__sidebarCalls = [];
+  root = createRoot(el);
+  root.render(<SidebarHarness initialCollapsed={collapsed} />);
   return true;
 }
 
