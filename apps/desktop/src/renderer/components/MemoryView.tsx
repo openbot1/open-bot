@@ -12,6 +12,7 @@
  */
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type { BotConfigLike, MemoryEntryView } from '../types';
 import MemoryBlocksView from './MemoryBlocksView';
 import MemoryBlocksEditor from './MemoryBlocksEditor';
@@ -211,7 +212,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       setStatus(st);
     } catch (e) {
       if (requestId === loadSequence.current) {
-        setError(e instanceof Error ? e.message : t('memory.loadError'));
+        setError(redactMemoryErrorMessage(e, t('memory.loadError')));
       }
     } finally {
       if (requestId === loadSequence.current) setLoading(false);
@@ -272,7 +273,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       setNotice(t('memory.updated'));
     } catch (e) {
       if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.saveError'));
+        setError(redactMemoryErrorMessage(e, t('memory.saveError')));
       }
     } finally {
       releaseMemoryMutation(mutationKey);
@@ -296,7 +297,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       }
     } catch (e) {
       if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.deleteError'));
+        setError(redactMemoryErrorMessage(e, t('memory.deleteError')));
       }
     } finally {
       if (mountedRef.current && activeBotIdRef.current === operationBotId) {
@@ -325,7 +326,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
       if (mountedRef.current && activeBotIdRef.current === operationBotId) setNotice(t('memory.exported'));
     } catch (e) {
       if (mountedRef.current && activeBotIdRef.current === operationBotId) {
-        setError(e instanceof Error ? e.message : t('memory.exportError'));
+        setError(redactMemoryErrorMessage(e, t('memory.exportError')));
       }
     }
   };
@@ -470,7 +471,7 @@ export default function MemoryView({ bots, botId, onBack, onSelectBot }: Props) 
         </button>
       </div>
       {loading && <p className="hint" role="status" aria-live="polite" data-testid="memory-loading">{t('memory.loading')}</p>}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p className="hint" role="status" aria-live="polite" data-testid="memory-notice">{notice}</p>}
       {!loading && !activeBot && <p className="hint">{t('memory.noBot')}</p>}
       {!loading && activeBot && entries.length === 0 && (
