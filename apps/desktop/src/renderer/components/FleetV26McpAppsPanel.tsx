@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 import McpAppFrame from './McpAppFrame';
 
@@ -83,6 +83,7 @@ export interface FleetV26McpAppsPanelProps {
 export default function FleetV26McpAppsPanel({ panel, onSettingsChange, onApproveApp, onToolCall }: FleetV26McpAppsPanelProps) {
   const t = useT();
   const view = useMemo(() => panel ?? demoFleetV26McpAppsPanel(), [panel]);
+  const settingsRegionId = useId();
   const [selectedUri, setSelectedUri] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showCsp, setShowCsp] = useState<string | null>(null);
@@ -107,12 +108,22 @@ export default function FleetV26McpAppsPanel({ panel, onSettingsChange, onApprov
       <header style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
         <h2 style={{ margin: 0 }}>{t('fleet.v26.mcpApps')}</h2>
         <span style={{ fontSize: 12, opacity: 0.7 }}>{view.summary}</span>
-        <button type="button" onClick={() => setShowSettings((v) => !v)} style={{ marginLeft: 'auto' }}>
+        <button
+          type="button"
+          aria-expanded={showSettings}
+          aria-controls={settingsRegionId}
+          onClick={() => setShowSettings((v) => !v)}
+          style={{ marginLeft: 'auto' }}
+        >
           {showSettings ? t('fleet.v26.hideSettings') : t('fleet.v26.showSettings')}
         </button>
       </header>
 
-      {showSettings ? (
+      <div
+        id={settingsRegionId}
+        hidden={!showSettings}
+        style={{ display: showSettings ? 'block' : 'none' }}
+      >
         <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 8, fontSize: 13 }}>
           <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
@@ -161,7 +172,7 @@ export default function FleetV26McpAppsPanel({ panel, onSettingsChange, onApprov
             {t('fleet.v26.appsTrustSummary', { trusted: settings.trustedServers.length, blocked: settings.blockedServers.length })}
           </p>
         </article>
-      ) : null}
+      </div>
 
       {view.needsAsk.length > 0 ? (
         <p role="note" style={{ margin: 0, fontSize: 13, border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
