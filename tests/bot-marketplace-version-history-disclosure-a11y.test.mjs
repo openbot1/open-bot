@@ -11,6 +11,7 @@ test('Bot Marketplace version history exposes expanded state and a persistent en
   assert.ok(source.includes("import { useCallback, useEffect, useId, useState } from 'react'"));
   assert.ok(source.includes('const versionsDisclosureBaseId = useId();'));
   assert.ok(source.includes('aria-expanded={expandedVersionsId === entry.id}'));
+  assert.ok(source.includes("aria-label={`${t('botMarketplace.versions')}: ${entry.name}`}"));
   assert.ok(source.includes('aria-controls={`${versionsDisclosureBaseId}-versions-${encodeURIComponent(entry.id)}`}'));
   assert.ok(source.includes('id={`${versionsDisclosureBaseId}-versions-${encodeURIComponent(entry.id)}`}'));
   assert.ok(source.includes('hidden={expandedVersionsId !== entry.id}'));
