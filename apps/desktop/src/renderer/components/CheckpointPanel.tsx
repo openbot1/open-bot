@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { CheckpointSummaryView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactAgentWorkflowError } from './agentWorkflowErrorRedaction';
 
 interface Props {
   botId: string;
@@ -34,7 +35,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
       const res = await window.openBot.listBotCheckpoints(botId);
       setRuns(res.runs);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('checkpoint.loadError'));
+      setError(redactAgentWorkflowError(e, t('checkpoint.loadError')));
       setRuns([]);
     } finally {
       setLoading(false);
@@ -54,7 +55,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
       onReplayed(res.text);
       void load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('checkpoint.replayError'));
+      setError(redactAgentWorkflowError(e, t('checkpoint.replayError')));
     } finally {
       setReplaying('');
     }
@@ -68,7 +69,7 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
           {t('checkpoint.refresh')}
         </button>
       </div>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {loading && <p className="hint">{t('checkpoint.loading')}</p>}
       {!loading && runs.length === 0 && <p className="hint">{t('checkpoint.empty')}</p>}
       {runs.map((run) => (
