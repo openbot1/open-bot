@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactFleetPersistedDiagnostic } from './fleetPersistedDiagnosticRedaction';
 
 /**
  * Fleet v19 job queue panel (v1.29, Team T6) — queue stats, next job
@@ -191,7 +192,7 @@ export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps)
                 <td>
                   {j.attempts}/{j.maxAttempts}
                 </td>
-                <td>{j.lastError}</td>
+                <td>{redactFleetPersistedDiagnostic(j.lastError)}</td>
                 <td>{formatWait(t, j.retryInMs)}</td>
               </tr>
             ))}
@@ -224,7 +225,7 @@ export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps)
                   <td>
                     {j.attempts}/{j.maxAttempts}
                   </td>
-                  <td>{j.lastError}</td>
+                  <td>{redactFleetPersistedDiagnostic(j.lastError)}</td>
                   <td>
                     {props.onRequeueDeadJob ? (
                       <button type="button" className="btn-ghost" onClick={() => props.onRequeueDeadJob?.(j.jobId)}>
