@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -163,6 +163,7 @@ export interface A2aTaskBoardV29PanelProps {
 
 export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInput, onNextPage }: A2aTaskBoardV29PanelProps) {
   const t = useT();
+  const taskDetailsBaseId = useId();
   const [stateFilter, setStateFilter] = useState<string>('all');
   const [peerFilter, setPeerFilter] = useState<string>('all');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -229,11 +230,14 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {filtered.map((task) => {
             const isOpen = expanded === task.taskId;
+            const detailsId = `${taskDetailsBaseId}-task-${encodeURIComponent(task.taskId)}`;
             const isTerminal = ['completed', 'failed', 'cancelled', 'rejected'].includes(task.state);
             return (
               <li key={task.taskId}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={detailsId}
                   onClick={() => setExpanded(isOpen ? null : task.taskId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
@@ -247,18 +251,24 @@ export default function A2aTaskBoardV29Panel({ panel, onCancelTask, onProvideInp
                     <div style={{ width: `${Math.round(task.progress * 100)}%`, height: '100%', background: 'var(--text)' }} />
                   </div>
                 )}
-                {isOpen && (
-                  <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
-                    <dt>{t('fleet.v29.taskId')}</dt><dd style={{ margin: 0 }}>{task.taskId}</dd>
-                    <dt>{t('fleet.v29.peer')}</dt><dd style={{ margin: 0 }}>{task.peerId}</dd>
-                    <dt>{t('fleet.v29.delegatedBy')}</dt><dd style={{ margin: 0 }}>{task.delegatedBy}</dd>
-                    <dt>{t('fleet.v29.cost')}</dt><dd style={{ margin: 0 }}>${task.costUsd.toFixed(4)}</dd>
-                    <dt>{t('fleet.v29.latency')}</dt><dd style={{ margin: 0 }}>{task.lastLatencyMs === null ? '—' : `${task.lastLatencyMs} ms`}</dd>
-                    <dt>{t('fleet.v29.progressEvents')}</dt><dd style={{ margin: 0 }}>{task.progressEvents}</dd>
-                    {task.partialText && (<><dt>{t('fleet.v29.partialText')}</dt><dd style={{ margin: 0 }}>{task.partialText}</dd></>)}
-                    {task.inputQuestion && (<><dt>{t('fleet.v29.inputQuestion')}</dt><dd style={{ margin: 0 }}>{task.inputQuestion}</dd></>)}
-                  </dl>
-                )}
+                <div
+                  id={detailsId}
+                  hidden={!isOpen}
+                  style={{ display: isOpen ? 'block' : 'none' }}
+                >
+                  {isOpen ? (
+                    <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
+                      <dt>{t('fleet.v29.taskId')}</dt><dd style={{ margin: 0 }}>{task.taskId}</dd>
+                      <dt>{t('fleet.v29.peer')}</dt><dd style={{ margin: 0 }}>{task.peerId}</dd>
+                      <dt>{t('fleet.v29.delegatedBy')}</dt><dd style={{ margin: 0 }}>{task.delegatedBy}</dd>
+                      <dt>{t('fleet.v29.cost')}</dt><dd style={{ margin: 0 }}>${task.costUsd.toFixed(4)}</dd>
+                      <dt>{t('fleet.v29.latency')}</dt><dd style={{ margin: 0 }}>{task.lastLatencyMs === null ? '—' : `${task.lastLatencyMs} ms`}</dd>
+                      <dt>{t('fleet.v29.progressEvents')}</dt><dd style={{ margin: 0 }}>{task.progressEvents}</dd>
+                      {task.partialText && (<><dt>{t('fleet.v29.partialText')}</dt><dd style={{ margin: 0 }}>{task.partialText}</dd></>)}
+                      {task.inputQuestion && (<><dt>{t('fleet.v29.inputQuestion')}</dt><dd style={{ margin: 0 }}>{task.inputQuestion}</dd></>)}
+                    </dl>
+                  ) : null}
+                </div>
                 {task.awaitingInput && onProvideInput && (
                   <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
                     <input
