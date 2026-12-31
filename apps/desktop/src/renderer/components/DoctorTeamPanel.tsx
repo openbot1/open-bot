@@ -19,6 +19,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { safeTeamErrorMessage } from './teamErrorRedaction';
 import type {
   BotConfigLike,
   ProviderRailEntryView,
@@ -73,7 +74,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
     try {
       setChecks(await runDoctorChecks(window.openBot, activeBot?.id ?? null));
     } catch (e) {
-      setDoctorError(e instanceof Error ? e.message : t('doctorTeam.loadError'));
+      setDoctorError(safeTeamErrorMessage(e, t('doctorTeam.loadError')));
     } finally {
       setDoctorRunning(false);
     }
@@ -158,12 +159,12 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
         msg += ` ${t('team.importWebhooksDisabled', { count: String(r.webhookDisabled) })}`;
       }
       if (res.failures.length > 0) {
-        setTeamError(res.failures.join('\n'));
+        setTeamError(safeTeamErrorMessage(res.failures.join('\n'), t('team.importError', { error: t('team.loadError') })));
       }
       setTeamNotice(msg);
       await loadTeam();
     } catch (e) {
-      setTeamError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      setTeamError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
       setTeamBusy(null);
     }
@@ -182,7 +183,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
         setImportPending({ summary: res.summary, conflicts: res.conflicts, bundle: res.bundle });
       }
     } catch (e) {
-      setTeamError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      setTeamError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
       setTeamBusy(null);
     }
@@ -254,7 +255,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
       onBotUpdated(saved);
       setEngineNotice(t('doctorTeam.savedOk'));
     } catch (e) {
-      setEngineError(e instanceof Error ? e.message : t('doctorTeam.saveError'));
+      setEngineError(safeTeamErrorMessage(e, t('doctorTeam.saveError')));
     } finally {
       setSavingEngine(false);
     }
@@ -281,7 +282,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
           {doctorRunning ? t('doctorTeam.running') : t('doctorTeam.runDoctor')}
         </button>
       </div>
-      {doctorError !== '' && <p className="error">{doctorError}</p>}
+      {doctorError !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="doctor-team-doctor-error">{doctorError}</p>}
       {checks === null ? (
         <p className="hint" data-testid="doctor-team-not-run">
           {t('doctorTeam.notRunYet')}
@@ -302,7 +303,7 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
       {teamLoading ? (
         <p className="hint">{t('team.loading')}</p>
       ) : teamError ? (
-        <p className="error" data-testid="doctor-team-error">
+        <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="doctor-team-error">
           {teamError}
         </p>
       ) : team ? (
@@ -399,8 +400,8 @@ export default function DoctorTeamPanel({ bots, botId, onSelectBot, onBotUpdated
 
       <h3>{t('doctorTeam.engineTitle')}</h3>
       <p className="hint">{t('doctorTeam.engineIntro')}</p>
-      {railError !== '' && <p className="error">{railError}</p>}
-      {engineError !== '' && <p className="error">{engineError}</p>}
+      {railError !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="doctor-team-rail-error">{railError}</p>}
+      {engineError !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="doctor-team-engine-error">{engineError}</p>}
       {engineNotice !== '' && <p className="hint" data-testid="doctor-team-engine-notice">{engineNotice}</p>}
       {!activeBot ? (
         <p className="hint">{t('doctorTeam.noBots')}</p>

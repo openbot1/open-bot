@@ -33,6 +33,13 @@ test('all MCP Apps caught exception shapes flow through the tested safe wrapper'
   }
 });
 
+test('MCP Apps operation failures are exposed as assertive, atomic announcements', () => {
+  assert.match(
+    componentSource,
+    /<p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-apps-error">\{error\}<\/p>/,
+  );
+});
+
 test('credential fixtures redact query parameters after ?, &, and # delimiters', () => {
   const fixtures = [
     'https://svc.test/path?api_key=INLINE_API_KEY',

@@ -118,13 +118,18 @@ export default function A2aAllowlistV29Panel({ panel, onSuspend, onResume, onRem
               <li key={entry.peerId}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`a2a-allowlist-details-${entry.peerId}`}
                   onClick={() => setExpanded(isOpen ? null : entry.peerId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
                   <strong>{entry.peerId}</strong> — {status} · {t(`fleet.v29.card.${entry.cardStatus}`)}
                 </button>
-                {isOpen && (
-                  <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
+                <dl
+                  id={`a2a-allowlist-details-${entry.peerId}`}
+                  hidden={!isOpen}
+                  style={{ margin: '4px 0 0', fontSize: 13, display: isOpen ? 'grid' : 'none', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}
+                >
                     <dt>{t('fleet.v29.addedBy')}</dt><dd style={{ margin: 0 }}>{entry.addedBy}</dd>
                     <dt>{t('fleet.v29.addedAt')}</dt><dd style={{ margin: 0 }}>{entry.addedAt}</dd>
                     <dt>{t('fleet.v29.expiresAt')}</dt><dd style={{ margin: 0 }}>{entry.expiresAt ?? '—'}</dd>
@@ -135,21 +140,20 @@ export default function A2aAllowlistV29Panel({ panel, onSuspend, onResume, onRem
                     <dt>{t('fleet.v29.maxConcurrentTasks')}</dt><dd style={{ margin: 0 }}>{entry.maxConcurrentTasks}</dd>
                     <dt>{t('fleet.v29.sensitiveActions')}</dt>
                     <dd style={{ margin: 0 }}>{entry.sensitiveActionsAllowed.length > 0 ? entry.sensitiveActionsAllowed.join(', ') : '—'}</dd>
-                  </dl>
-                )}
+                </dl>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   {entry.suspended && onResume && (
-                    <button type="button" onClick={() => onResume(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button type="button" aria-label={`${t('fleet.v29.resume')} — ${entry.peerId}`} onClick={() => onResume(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
                       {t('fleet.v29.resume')}
                     </button>
                   )}
                   {!entry.suspended && !entry.expired && onSuspend && (
-                    <button type="button" onClick={() => onSuspend(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button type="button" aria-label={`${t('fleet.v29.suspend')} — ${entry.peerId}`} onClick={() => onSuspend(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
                       {t('fleet.v29.suspend')}
                     </button>
                   )}
                   {onRemove && (
-                    <button type="button" onClick={() => onRemove(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button type="button" aria-label={`${t('fleet.v29.removeFromAllowlist')} — ${entry.peerId}`} onClick={() => onRemove(entry.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
                       {t('fleet.v29.removeFromAllowlist')}
                     </button>
                   )}
