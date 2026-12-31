@@ -45,7 +45,7 @@ function SidebarHarness({ initialCollapsed }: { initialCollapsed: boolean }) {
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const harness = window as HarnessWindow;
   return (
-<Sidebar
+    <Sidebar
       activeView="chat"
       onOpenChat={() => record('openChat')}
       bots={BOTS}
@@ -112,8 +112,7 @@ function SidebarHarness({ initialCollapsed }: { initialCollapsed: boolean }) {
       pendingCounts={{ 'bot-b': 2 }}
       collapsed={collapsed}
       onToggleCollapse={() => setCollapsed((value) => !value)}
-    />,
-
+    />
   );
 }
 
