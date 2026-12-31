@@ -219,6 +219,8 @@ test('timeline event disclosure controls a persistent detail region', () => {
   assert.ok(view.includes('aria-controls={detailId}'));
   assert.ok(view.includes('id={detailId}'));
   assert.ok(view.includes('hidden={!isSelected}'));
+  assert.ok(view.includes('{isSelected ? ('));
+  assert.ok(view.includes(') : null}'), 'full detail content only mounts for the selected event');
   assert.ok(view.includes("style={{ display: isSelected ? 'block' : 'none' }}"));
   assert.ok(!view.includes('{selected?.id === event.id && ('));
   assert.ok(view.includes("data-testid={isSelected ? 'memory-timeline-detail' : undefined}"));
