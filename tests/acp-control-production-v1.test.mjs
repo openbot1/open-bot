@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { redactAcpControlError, REDACTED_ACP_CONTROL_ERROR } from '../apps/desktop/src/renderer/components/acpControlErrorRedaction.ts';
+import { redactAcpControlError, safeAcpControlError, REDACTED_ACP_CONTROL_ERROR } from '../apps/desktop/src/renderer/components/acpControlErrorRedaction.ts';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
@@ -35,19 +35,19 @@ test('ACP agent mutations and budget saves share one synchronous in-flight guard
 test('ACP redaction feedback uses the active app locale in every error surface', () => {
   assert.match(redaction, /redactedMessage = REDACTED_ACP_CONTROL_ERROR/);
   assert.match(redaction, /return redactedMessage/);
-  assert.match(source, /redactAcpControlError\(\(err as Error\)\.message \|\| t\('acpControl\.loadError'\), t\('acpControl\.redactedError'\)\)/);
+  assert.equal((source.match(/safeAcpControlError\(err,/g) ?? []).length, 4);
   assert.match(source, /redactAcpControlError\(agent\.lastError, t\('acpControl\.redactedError'\)\)/);
   assert.match(source, /redactAcpControlError\(found\.error, t\('acpControl\.redactedError'\)\)/);
-  assert.ok(source.includes("redactAcpControlError((err as Error).message || t('acpControl.actionError'), t('acpControl.redactedError'))"));
+  assert.doesNotMatch(source, /\(err as Error\)\.message/);
   assert.equal((source.match(/t\('acpControl\.redactedError'\)/g) ?? []).length, 6, 'every visible redaction uses locale copy');
 
 });
 
 test('ACP errors are redacted and exposed with alert semantics', () => {
-  assert.match(source, /redactAcpControlError\(\(err as Error\)\.message[^\n]+t\('acpControl\.redactedError'\)/);
+  assert.match(source, /safeAcpControlError\(err, t\('acpControl\.loadError'\), t\('acpControl\.redactedError'\)\)/);
   assert.match(source, /redactAcpControlError\(agent\.lastError, t\('acpControl\.redactedError'\)\)/);
   assert.match(source, /redactAcpControlError\(found\.error, t\('acpControl\.redactedError'\)\)/);
-  assert.match(source, /role="alert" data-testid="acp-control-error"/);
+  assert.match(source, /role="alert" aria-live="assertive" aria-atomic="true" data-testid="acp-control-error"/);
   assert.match(redaction, /TOKEN_RE/);
   assert.match(redaction, /PRIVATE_KEY_RE/);
 });
@@ -78,7 +78,7 @@ test('ACP static agent metadata does not create one live region or alert per age
   assert.doesNotMatch(source, /status-badge[^>]*role="status"/);
   assert.doesNotMatch(source, /className="acp-control-error" role="alert"/);
   assert.match(source, /className="acp-control-discovery-summary" role="status" aria-live="polite" aria-atomic="true"/);
-  assert.match(source, /role="alert" data-testid="acp-control-error"/);
+  assert.match(source, /role="alert" aria-live="assertive" aria-atomic="true" data-testid="acp-control-error"/);
 });
 
 test('ACP history statuses, stop reasons and budget dimensions are localized', () => {
@@ -258,4 +258,16 @@ test('ACP redaction retains safe diagnostics and supports localized replacement 
   assert.equal(redactAcpControlError(safe), safe);
   assert.equal(redactAcpControlError('token=not-a-secret', 'Detalles sensibles ocultos.'), 'Detalles sensibles ocultos.');
   assert.equal(redactAcpControlError(null), '');
+});
+
+test('ACP unknown IPC rejection shapes use localized fallback before credential redaction', () => {
+  const fallback = 'The ACP operation could not be completed.';
+  const redacted = 'Sensitive details were hidden.';
+  assert.equal(safeAcpControlError(new Error('ordinary CLI failure'), fallback, redacted), 'ordinary CLI failure');
+  assert.equal(safeAcpControlError('ordinary string rejection', fallback, redacted), 'ordinary string rejection');
+  assert.equal(safeAcpControlError(new Error('Bearer INLINE_ACP_TOKEN'), fallback, redacted), redacted);
+  assert.equal(safeAcpControlError('api_key=INLINE_ACP_KEY', fallback, redacted), redacted);
+  for (const value of [null, undefined, {}, { message: 'token=INLINE_UNKNOWN' }, new Error('')]) {
+    assert.equal(safeAcpControlError(value, fallback, redacted), fallback);
+  }
 });

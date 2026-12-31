@@ -8,7 +8,7 @@ import type {
   AcpControlTurnView,
 } from '../types';
 import { useLocale, useT } from '../i18n/useT';
-import { redactAcpControlError } from './acpControlErrorRedaction';
+import { redactAcpControlError, safeAcpControlError } from './acpControlErrorRedaction';
 import './AcpControlCenterView.css';
 
 /**
@@ -236,7 +236,7 @@ export default function AcpControlCenterView({
       else setError(t('acpControl.loadError'));
     } catch (err) {
       if (!mountedRef.current || requestId !== snapshotLoadGeneration.current) return;
-      setError(redactAcpControlError((err as Error).message || t('acpControl.loadError'), t('acpControl.redactedError')));
+      setError(safeAcpControlError(err, t('acpControl.loadError'), t('acpControl.redactedError')));
     } finally {
       if (mountedRef.current && requestId === snapshotLoadGeneration.current) setLoading(false);
     }
@@ -270,7 +270,7 @@ export default function AcpControlCenterView({
       else setError(t('acpControl.loadError'));
     } catch (err) {
       if (!mountedRef.current || requestId !== discoveryGeneration.current) return;
-      setError(redactAcpControlError((err as Error).message || t('acpControl.loadError'), t('acpControl.redactedError')));
+      setError(safeAcpControlError(err, t('acpControl.loadError'), t('acpControl.redactedError')));
     } finally {
       if (mountedRef.current && requestId === discoveryGeneration.current) setDiscovering(false);
     }
@@ -286,7 +286,7 @@ export default function AcpControlCenterView({
         if (!mountedRef.current) return;
         await load();
       } catch (err) {
-        if (mountedRef.current) setError(redactAcpControlError((err as Error).message || t('acpControl.actionError'), t('acpControl.redactedError')));
+        if (mountedRef.current) setError(safeAcpControlError(err, t('acpControl.actionError'), t('acpControl.redactedError')));
       } finally {
         finishAction();
       }
@@ -326,7 +326,7 @@ export default function AcpControlCenterView({
       setBudgetEditor(null);
       await load();
     } catch (err) {
-      if (mountedRef.current) setError(redactAcpControlError((err as Error).message || t('acpControl.actionError'), t('acpControl.redactedError')));
+      if (mountedRef.current) setError(safeAcpControlError(err, t('acpControl.actionError'), t('acpControl.redactedError')));
     } finally {
       finishAction();
     }
@@ -373,7 +373,7 @@ export default function AcpControlCenterView({
         </button>
       </header>
       <p className="view-subtitle acp-control-subtitle">{t('acpControl.subtitle')}</p>
-      {error && <div className="error-banner" role="alert" data-testid="acp-control-error">{error}</div>}
+      {error && <div className="error-banner" role="alert" aria-live="assertive" aria-atomic="true" data-testid="acp-control-error">{error}</div>}
       {loading && <p className="acp-control-loading" role="status" aria-live="polite">{t('acpControl.refresh')}…</p>}
 
       {snapshot && (
