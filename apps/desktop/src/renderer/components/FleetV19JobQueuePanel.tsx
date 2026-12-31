@@ -213,8 +213,7 @@ export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps)
         </button>
       </h3>
       <div id={deadDetailsId} hidden={!showDead} style={{ display: showDead ? 'block' : 'none' }}>
-        {showDead ? (
-          view.deadJobs.length === 0 ? (
+        {view.deadJobs.length === 0 ? (
             <p>{t('fleetV19.noDeadJobs')}</p>
           ) : (
             <table className="table">
@@ -247,8 +246,7 @@ export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps)
                 ))}
               </tbody>
             </table>
-          )
-        ) : null}
+        )}
       </div>
     </div>
   );

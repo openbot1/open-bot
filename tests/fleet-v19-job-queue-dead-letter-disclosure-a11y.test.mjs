@@ -17,7 +17,7 @@ test('Fleet v19 dead-letter disclosure exposes its controlled region to assistiv
   assert.ok(source.includes('onClick={() => setShowDead((v) => !v)}'));
 });
 
-test('Fleet v19 dead-letter disclosure preserves default-open and lazy content behavior', () => {
+test('Fleet v19 dead-letter disclosure preserves default-open and mounted content behavior', () => {
   for (const snippet of [
     'const [showDead, setShowDead] = useState(true);',
     'view.deadJobs.length === 0',
@@ -29,6 +29,14 @@ test('Fleet v19 dead-letter disclosure preserves default-open and lazy content b
   ]) {
     assert.ok(source.includes(snippet), 'existing dead-letter behavior missing: ' + snippet);
   }
-  assert.ok(source.includes('{showDead ? ('));
-  assert.ok(source.includes(') : null}'));
+  assert.ok(!source.includes('{showDead ? ('));
+  const regionStart = source.indexOf('<div id={deadDetailsId} hidden={!showDead}');
+  const regionEnd = source.indexOf('</div>', regionStart);
+  assert.ok(regionStart >= 0, 'controlled Dead Letter region missing');
+  assert.ok(regionEnd > regionStart, 'controlled Dead Letter region must stay mounted');
+  const region = source.slice(regionStart, regionEnd);
+  assert.ok(region.includes('view.deadJobs.length === 0'));
+  assert.ok(region.includes('view.deadJobs.map((j) => ('));
+  assert.ok(region.includes('redactFleetPersistedDiagnostic(j.lastError)'));
+  assert.ok(region.includes('props.onRequeueDeadJob?.(j.jobId)'));
 });
