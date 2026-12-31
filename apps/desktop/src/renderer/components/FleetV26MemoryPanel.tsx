@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -64,6 +64,9 @@ type AdmissionFilter = 'all' | 'admitted' | 'pending' | 'denied';
 export default function FleetV26MemoryPanel({ panel }: { panel?: FleetV26MemoryPanelView }) {
   const t = useT();
   const view = useMemo(() => panel ?? demoFleetV26MemoryPanel(), [panel]);
+  const disclosureBaseId = useId();
+  const orphansRegionId = `${disclosureBaseId}-orphans`;
+  const treeRegionId = `${disclosureBaseId}-tree`;
   const [filter, setFilter] = useState<AdmissionFilter>('all');
   const [showTree, setShowTree] = useState(false);
   const [showOrphans, setShowOrphans] = useState(true);
@@ -90,11 +93,17 @@ export default function FleetV26MemoryPanel({ panel }: { panel?: FleetV26MemoryP
         <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
           <header style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <strong>{t('fleet.v26.memoryOrphansTitle', { count: view.orphans.length })}</strong>
-            <button type="button" onClick={() => setShowOrphans((v) => !v)} style={{ marginLeft: 'auto' }}>
+            <button
+              type="button"
+              onClick={() => setShowOrphans((v) => !v)}
+              aria-expanded={showOrphans}
+              aria-controls={orphansRegionId}
+              style={{ marginLeft: 'auto' }}
+            >
               {showOrphans ? t('fleet.v26.hideDetails') : t('fleet.v26.showDetails')}
             </button>
           </header>
-          {showOrphans ? (
+          <div id={orphansRegionId} hidden={!showOrphans} style={{ display: showOrphans ? 'block' : 'none' }}>
             <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
               {view.orphans.map((o) => (
                 <li key={o.id}>
@@ -102,7 +111,7 @@ export default function FleetV26MemoryPanel({ panel }: { panel?: FleetV26MemoryP
                 </li>
               ))}
             </ul>
-          ) : null}
+          </div>
         </article>
       ) : null}
 
@@ -116,12 +125,18 @@ export default function FleetV26MemoryPanel({ panel }: { panel?: FleetV26MemoryP
             <option value="denied">{t('fleet.v26.admissionDenied')}</option>
           </select>
         </label>
-        <button type="button" onClick={() => setShowTree((v) => !v)} style={{ marginLeft: 'auto' }}>
+        <button
+          type="button"
+          onClick={() => setShowTree((v) => !v)}
+          aria-expanded={showTree}
+          aria-controls={treeRegionId}
+          style={{ marginLeft: 'auto' }}
+        >
           {showTree ? t('fleet.v26.hideTree') : t('fleet.v26.showTree')}
         </button>
       </div>
 
-      {showTree ? (
+      <div id={treeRegionId} hidden={!showTree} style={{ display: showTree ? 'block' : 'none' }}>
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 13, border: '1px solid var(--border, #ddd)', borderRadius: 8, paddingLeft: 8, paddingRight: 8 }}>
           {visible.map((row) => (
             <li key={row.id} style={{ padding: '4px 0 4px', paddingLeft: row.depth * 18, borderBottom: '1px solid var(--border, #eee)' }}>
@@ -136,7 +151,7 @@ export default function FleetV26MemoryPanel({ panel }: { panel?: FleetV26MemoryP
           ))}
           {visible.length === 0 ? <li style={{ padding: '6px 0' }}>{t('fleet.v26.memoryEmpty')}</li> : null}
         </ul>
-      ) : null}
+      </div>
     </section>
   );
 }
