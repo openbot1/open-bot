@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CrashReportSummaryView, CrashReportView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactErrorMessage } from './settingsChildErrorRedaction';
 
 /**
  * CrashReportsSection (v0.86, P2-7) — opt-in crash reporting UI,
@@ -42,7 +43,7 @@ export default function CrashReportsSection() {
       setReports(await window.openBot.listCrashReports());
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsLoadError'));
+      setError(redactErrorMessage(e, t('settings.crashReportsLoadError')));
     } finally {
       setLoading(false);
     }
@@ -61,7 +62,7 @@ export default function CrashReportsSection() {
       setEnabled(next);
       setNotice(next ? t('settings.crashReportsEnabledNotice') : t('settings.crashReportsDisabledNotice'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsToggleError'));
+      setError(redactErrorMessage(e, t('settings.crashReportsToggleError')));
     } finally {
       setToggling(false);
     }
@@ -74,7 +75,7 @@ export default function CrashReportsSection() {
       setViewing(await window.openBot.getCrashReport(id));
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsReadError'));
+      setError(redactErrorMessage(e, t('settings.crashReportsReadError')));
       setViewing(null);
     } finally {
       setViewLoading(false);
@@ -89,7 +90,7 @@ export default function CrashReportsSection() {
       setNotice(t('settings.crashReportsDeleted'));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'));
+      setError(redactErrorMessage(e, t('settings.crashReportsDeleteError')));
     }
   };
 
@@ -101,7 +102,7 @@ export default function CrashReportsSection() {
       setNotice(t('settings.crashReportsDeletedAll', { count: String(result.deleted) }));
       await load();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.crashReportsDeleteError'));
+      setError(redactErrorMessage(e, t('settings.crashReportsDeleteError')));
     }
   };
 
@@ -126,7 +127,7 @@ export default function CrashReportsSection() {
       <p className="hint">{t('settings.crashReportsPrivacy')}</p>
       <p className="hint">{t('settings.crashReportsNoSend')}</p>
       {loading && <p data-testid="crash-reports-loading">{t('settings.crashReportsLoading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p>{notice}</p>}
       {!loading && (
         <div className="field">
