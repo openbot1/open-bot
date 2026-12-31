@@ -70,6 +70,7 @@ export default function FleetV26Dashboard({ dashboard }: { dashboard?: FleetV26D
   const view = useMemo(() => dashboard ?? demoFleetV26Dashboard(), [dashboard]);
   const [tab, setTab] = useState<FleetV26DashboardTab>('overview');
   const [expanded, setExpanded] = useState(false);
+  const detailsAvailable = !['overview', 'resources', 'health'].includes(tab);
 
   const rows: Array<{ key: FleetV26DashboardTab; label: string; summary: string }> = [
     { key: 'resources', label: t('fleet.v26.resources'), summary: view.resources.summary },
@@ -148,22 +149,25 @@ export default function FleetV26Dashboard({ dashboard }: { dashboard?: FleetV26D
               {t('fleet.v26.memoryPendingSummary', { pending: view.memory.pending, orphans: view.memory.orphans })}
             </p>
           ) : null}
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={detailsRegionId}
-            onClick={() => setExpanded((v) => !v)}
-            style={{ marginTop: 8 }}
-          >
-            {expanded ? t('fleet.v26.hideDetails') : t('fleet.v26.showDetails')}
-          </button>
-          <div
-            id={detailsRegionId}
-            hidden={!expanded}
-            style={{ display: expanded ? 'block' : 'none' }}
-          >
-            {expanded ? (
-              <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 12px', fontSize: 13 }}>
+          {detailsAvailable ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                aria-label={`${expanded ? t('fleet.v26.hideDetails') : t('fleet.v26.showDetails')}: ${t(`fleet.v26.tab.${tab}`)}`}
+                aria-controls={detailsRegionId}
+                onClick={() => setExpanded((v) => !v)}
+                style={{ marginTop: 8 }}
+              >
+                {expanded ? t('fleet.v26.hideDetails') : t('fleet.v26.showDetails')}
+              </button>
+              <div
+                id={detailsRegionId}
+                hidden={!expanded}
+                style={{ display: expanded ? 'block' : 'none' }}
+              >
+                {expanded ? (
+                  <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 12px', fontSize: 13 }}>
               {tab === 'bots' ? (<><dt>{t('fleet.v26.botsTotal')}</dt><dd style={{ margin: 0 }}>{view.bots.counts.total}</dd><dt>{t('fleet.v26.botsFailed')}</dt><dd style={{ margin: 0 }}>{view.bots.counts.failed}</dd></>) : null}
               {tab === 'blocks' ? (<><dt>{t('fleet.v26.blocksTotal')}</dt><dd style={{ margin: 0 }}>{view.sharedBlocks.counts.blocks}</dd><dt>{t('fleet.v26.blocksLeased')}</dt><dd style={{ margin: 0 }}>{view.sharedBlocks.counts.leased}</dd></>) : null}
               {tab === 'skills' ? (<><dt>{t('fleet.v26.skillsTotal')}</dt><dd style={{ margin: 0 }}>{view.skills.counts.skills}</dd><dt>{t('fleet.v26.skillsMetadataTokens')}</dt><dd style={{ margin: 0 }}>~{view.skills.counts.metadataTokens}</dd></>) : null}
@@ -172,9 +176,11 @@ export default function FleetV26Dashboard({ dashboard }: { dashboard?: FleetV26D
               {tab === 'apps' ? (<><dt>{t('fleet.v26.appsTotal')}</dt><dd style={{ margin: 0 }}>{view.mcpApps.counts.resources}</dd><dt>{t('fleet.v26.appsServers')}</dt><dd style={{ margin: 0 }}>{view.mcpApps.counts.servers}</dd></>) : null}
               {tab === 'memory' ? (<><dt>{t('fleet.v26.memoryNodes')}</dt><dd style={{ margin: 0 }}>{view.memory.nodes}</dd></>) : null}
               {tab === 'settings' ? (<><dt>{t('fleet.v26.settingsHint')}</dt><dd style={{ margin: 0 }}>{view.settings.summary}</dd></>) : null}
-              </dl>
-            ) : null}
-          </div>
+                  </dl>
+                ) : null}
+              </div>
+            </>
+          ) : null}
         </article>
       )}
     </section>
