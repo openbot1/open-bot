@@ -242,8 +242,8 @@ test.after(async () => {
     if (teardownComplete) fs.rmSync(tmpDir, { recursive: true, force: true });
     else console.error('[Model Picker Electron] preserving temporary profile because process-tree teardown did not complete: ' + tmpDir);
   }
-  if (pageExceptions.length > 0) console.error('[Model Picker Electron] renderer exceptions: ' + pageExceptions.slice(0, 8).join('\\n'));
-  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\\n')}`);
+  if (pageExceptions.length > 0) console.error('[Model Picker Electron] renderer exceptions: ' + pageExceptions.slice(0, 8).join('\n'));
+  assert.equal(pageExceptions.length, 0, `renderer threw: ${pageExceptions.slice(0, 3).join('\n')}`);
 });
 test('renderer: picker warns when the running source is disabled for the bot; suggestion switches, nothing auto-switches', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountModelPicker('current-disabled')`), true, 'mounting ModelPicker');
