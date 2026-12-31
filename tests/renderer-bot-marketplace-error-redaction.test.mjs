@@ -65,5 +65,6 @@ test('unknown failures use localized fallback; display redaction does not mutate
   const display = redactDisplayValue(original);
   assert.deepEqual(display, { id: 'local-template', config: { api_key: REDACTED_DISPLAY_VALUE } });
   assert.equal(original.config.api_key, 'INLINE_SOURCE_MARKETPLACE_KEY');
-  assert.ok(source.includes('window.openBot.applyMarketplaceV2({ id: entry.id })'));
+  assert.ok(source.includes("'marketplace-v2:install', 'installMarketplaceV2', entry.id"));
+  assert.ok(source.includes("'marketplace-v2:rate'"));
 });
