@@ -16,6 +16,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BotConfigLike,
   MemoryV3BlockVersionView,
@@ -110,7 +111,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
       );
       setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.timeline.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memory.timeline.loadError')));
     } finally {
       setLoading(false);
     }
@@ -145,7 +146,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
       setNotice(t('memory.timeline.restoredOk'));
       await load(activeBot.id);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memory.timeline.restoreError'));
+      setError(redactMemoryErrorMessage(e, t('memory.timeline.restoreError')));
     } finally {
       setRestoring(false);
     }
@@ -212,7 +213,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
       {loading ? (
         <p className="hint">{t('memory.timeline.loading')}</p>
       ) : error ? (
-        <p className="error" data-testid="memory-timeline-error">
+        <p className="error" data-testid="memory-timeline-error" role="alert" aria-live="assertive" aria-atomic="true">
           {error}
         </p>
       ) : !activeBot ? (
