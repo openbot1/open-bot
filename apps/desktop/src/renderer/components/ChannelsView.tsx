@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike, ChannelMessageView, ChannelView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactIntegrationErrorMessage } from './integrationOperationsErrorRedaction';
 import ConfirmModal from './ConfirmModal';
 
 /**
@@ -128,7 +129,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       setNewName('');
       setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.createError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.createError')));
     }
   }
 
@@ -144,7 +145,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       const { channel } = await window.openBot.updateChannel({ channelId: selected.id, ...patch });
       refreshSelected(channel);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.updateError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.updateError')));
     }
   }
 
@@ -160,7 +161,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       await loadChannels();
       setAddBotId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.addBotError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.addBotError')));
     }
   }
 
@@ -170,7 +171,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       await window.openBot.removeBotFromChannel({ channelId: selected.id, botId });
       await loadChannels();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.removeBotError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.removeBotError')));
     }
   }
 
@@ -186,7 +187,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       setMoveBotId('');
       setMoveToId('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.moveBotError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.moveBotError')));
     }
   }
 
@@ -207,7 +208,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
         setError(t('channels.replyError', { names }));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('channels.sendError'));
+      setError(redactIntegrationErrorMessage(err, t('channels.sendError')));
       setText(body);
     } finally {
       setSending(false);
@@ -222,7 +223,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
       </div>
       <p className="channels-note">{t('channels.sessionNote')}</p>
       {loading && <p className="channels-hint">{t('channels.loading')}</p>}
-      {error !== '' && <div className="channels-error">{error}</div>}
+      {error !== '' && <div className="channels-error" role="alert" aria-live="assertive" aria-atomic="true">{error}</div>}
 
       <div className="channels-create">
         <input
@@ -440,7 +441,7 @@ export default function ChannelsView({ bots, onBack }: Props) {
                 if (selectedId === target.id) setSelectedId(null);
               })
               .catch((err: unknown) => {
-                setError(err instanceof Error ? err.message : t('channels.deleteError'));
+                setError(redactIntegrationErrorMessage(err, t('channels.deleteError')));
               });
           }}
         />
