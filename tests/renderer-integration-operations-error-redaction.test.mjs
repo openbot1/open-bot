@@ -66,6 +66,6 @@ test('integration redaction is display-only and does not mutate IPC data', () =>
   assert.deepEqual(display, { channel: 'local-team', authorization: REDACTED_DISPLAY_VALUE });
   assert.equal(original.authorization, 'Bearer INLINE_SOURCE_TOKEN');
   assert.ok(channels.includes('window.openBot.createChannel('));
-  assert.ok(channels.includes('window.openBot.sendChannelMessage('));
+  assert.ok(channels.includes('window.openBot.postChannelMessage('));
   assert.ok(a2a.includes('window.openBot.getA2aNetworkPolicy('));
 });
