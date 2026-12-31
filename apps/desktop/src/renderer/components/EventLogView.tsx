@@ -29,7 +29,7 @@
  * preload has not exposed the method yet it returns null and the UI
  * reports "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { BotConfigLike, HarnessEventKindView, HarnessEventView, HarnessStatusView, HarnessThreadLogEntryView, HarnessThreadLogView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -190,6 +190,7 @@ interface Props {
 
 export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props) {
   const t = useT();
+  const payloadDisclosureBaseId = useId();
   const selectedBotId = botId ?? bots[0]?.id ?? null;
   const [entries, setEntries] = useState<HarnessThreadLogEntryView[]>([]);
   const [total, setTotal] = useState(0);
@@ -634,12 +635,13 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
             style={{ maxHeight: 480, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: 8, padding: 8 }}
           >
             <ul className="task-list" style={{ margin: 0 }}>
-              {entries.map((entry) => {
+              {entries.map((entry, index) => {
                 // Stable per-entry key (not the row index: merges and
                 // sorts move rows, and an index key would leak the
                 // expanded state across bots and across pages).
                 const key = eventLogEntryKey(entry);
                 const isOpen = expanded.has(key);
+                const payloadId = `${payloadDisclosureBaseId}-payload-${index}`;
                 return (
                   <li key={key}>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -664,26 +666,34 @@ export default function EventLogView({ bots, botId, onBack, onSelectBot }: Props
                       type="button"
                       className="btn secondary"
                       style={{ marginTop: 6, padding: '2px 8px', fontSize: 12 }}
+                      aria-expanded={isOpen}
+                      aria-controls={payloadId}
                       onClick={() => toggleExpanded(key)}
                     >
                       {isOpen ? t('eventlog.hidePayload') : t('eventlog.showPayload')}
                     </button>
-                    {isOpen && (
-                      <pre
-                        style={{
-                          margin: '8px 0 0',
-                          padding: 8,
-                          background: 'var(--bg)',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          overflowX: 'auto',
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                        }}
-                      >
-                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
-                      </pre>
-                    )}
+                    <div
+                      id={payloadId}
+                      hidden={!isOpen}
+                      style={{ display: isOpen ? 'block' : 'none' }}
+                    >
+                      {isOpen ? (
+                        <pre
+                          style={{
+                            margin: '8px 0 0',
+                            padding: 8,
+                            background: 'var(--bg)',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            overflowX: 'auto',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}
