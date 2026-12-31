@@ -64,6 +64,14 @@ export default function McpTasksView({ onBack }: Props) {
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Keep the live-region node mounted before its message is populated.
+  const [statusMessage, setStatusMessage] = useState('');
+
+  useEffect(() => {
+    setStatusMessage(
+      loading ? t('mcpTasks.loading') : tasks.length === 0 ? t('mcpTasks.empty') : '',
+    );
+  }, [loading, tasks.length, t]);
 
   const refresh = useCallback(async () => {
     if (typeof window.openBot.listMcpTasks !== 'function') {
@@ -128,11 +136,16 @@ export default function McpTasksView({ onBack }: Props) {
           {error}
         </p>
       )}
-      {loading ? (
-        <p className="empty" role="status" aria-live="polite" aria-atomic="true" data-testid="mcp-tasks-loading">{t('mcpTasks.loading')}</p>
-      ) : tasks.length === 0 ? (
-        <p className="empty" role="status" aria-live="polite" aria-atomic="true" data-testid="mcp-tasks-empty">{t('mcpTasks.empty')}</p>
-      ) : (
+      <p
+        className={statusMessage !== '' ? 'empty' : undefined}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="mcp-tasks-status"
+      >
+        {statusMessage}
+      </p>
+      {!loading && tasks.length > 0 && (
         <ul className="task-list">
           {tasks.map((task) => (
             <li key={`${task.workspaceDir}:${task.key}`}>
