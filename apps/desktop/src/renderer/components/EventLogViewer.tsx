@@ -274,6 +274,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
                       className="btn secondary"
                       style={{ marginTop: 6, padding: '2px 8px', fontSize: 12 }}
                       aria-expanded={isOpen}
+                      aria-label={`${isOpen ? t('eventLogTravel.hidePayload') : t('eventLogTravel.showPayload')}: ${String(redactToolEventValue(timeTravelStepLabel(entry)))}`}
                       aria-controls={payloadId}
                       onClick={() => toggleExpanded(key)}
                     >
