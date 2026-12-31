@@ -26,11 +26,11 @@ const source = readFileSync(
 
 test('all Voice Session caught exceptions and host error results are sanitized at display time', () => {
   assert.ok(source.includes("import { redactVoiceSessionErrorMessage } from './voiceSessionErrorRedaction';"));
-  assert.equal((source.match(/redactVoiceSessionErrorMessage\\(e, t\\('voice\\.v7\\./g) ?? []).length, 8);
-  assert.equal((source.match(/redactVoiceSessionErrorMessage\\(res\\.error, t\\('voice\\.v7\\./g) ?? []).length, 7);
-  assert.doesNotMatch(source, /setError\\(e instanceof Error\\s*\\?\\s*e\\.message/);
-  assert.doesNotMatch(source, /setError\\(res\\.error\\s*\\?\\?/);
-  assert.match(source, /<p className="error" role="alert" aria-live="assertive" aria-atomic="true">\\{error\\}<\\/p>/);
+  assert.equal((source.match(/redactVoiceSessionErrorMessage\(e, t\('voice\.v7\./g) ?? []).length, 8);
+  assert.equal((source.match(/redactVoiceSessionErrorMessage\(res\.error, t\('voice\.v7\./g) ?? []).length, 7);
+  assert.doesNotMatch(source, /setError\(e instanceof Error\s*\?\s*e\.message/);
+  assert.doesNotMatch(source, /setError\(res\.error\s*\?\?/);
+  assert.match(source, /<p className="error" role="alert" aria-live="assertive" aria-atomic="true">\{error\}<\/p>/);
 });
 
 test('Voice Session failures hide bearer tokens, API keys, provider secrets and credential URLs', () => {
@@ -63,7 +63,7 @@ test('ordinary diagnostics remain readable and unknown or empty failures use loc
   assert.equal(redactVoiceSessionErrorMessage({ message: 'token=INLINE_UNKNOWN' }, fallback), fallback);
   assert.equal(redactVoiceSessionErrorMessage(null, fallback), fallback);
   assert.equal(redactVoiceSessionErrorMessage(new Error(''), fallback), fallback);
-  assert.equal(redactVoiceSessionErrorMessage('   ', fallback), '   ');
+  assert.equal(redactVoiceSessionErrorMessage('   ', fallback), fallback);
 });
 
 test('display redaction is non-mutating and does not rewrite Voice Session source payload objects', () => {
@@ -82,5 +82,5 @@ test('display redaction is non-mutating and does not rewrite Voice Session sourc
   assert.equal(original.options.sessionId, 'local-session');
   assert.ok(source.includes('api.voiceV7Create({'));
   assert.ok(source.includes('api.voiceV7Simulate({'));
-  assert.ok(!/api\\.voiceV7\\w+\\(redactVoiceSessionErrorMessage/.test(source));
+  assert.ok(!/api\.voiceV7\w+\(redactVoiceSessionErrorMessage/.test(source));
 });
