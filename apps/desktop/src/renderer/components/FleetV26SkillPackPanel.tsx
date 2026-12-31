@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -59,6 +59,7 @@ export interface FleetV26SkillPackPanelProps {
 export default function FleetV26SkillPackPanel({ panel, onLoadBody }: FleetV26SkillPackPanelProps) {
   const t = useT();
   const view = useMemo(() => panel ?? demoFleetV26SkillPackPanel(), [panel]);
+  const disclosureBaseId = useId();
   const [query, setQuery] = useState('');
   const [openName, setOpenName] = useState<string | null>(null);
   const [bodies, setBodies] = useState<Record<string, string>>({});
@@ -106,13 +107,20 @@ export default function FleetV26SkillPackPanel({ panel, onLoadBody }: FleetV26Sk
       <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
         {visible.map((m) => {
           const open = openName === m.name;
+          const detailsId = `${disclosureBaseId}-skill-${encodeURIComponent(m.name)}`;
           const body = bodies[m.name];
           return (
             <li key={m.name} style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <strong>{m.name}</strong>
                 <span style={{ fontSize: 12, opacity: 0.7 }}>v{m.version} · ~{m.metadataTokens} {t('fleet.v26.tokens')}</span>
-                <button type="button" onClick={() => void openSkill(m.name)} style={{ marginLeft: 'auto' }}>
+                <button
+                  type="button"
+                  onClick={() => void openSkill(m.name)}
+                  aria-expanded={open}
+                  aria-controls={detailsId}
+                  style={{ marginLeft: 'auto' }}
+                >
                   {open ? t('fleet.v26.hideDetails') : t('fleet.v26.skillLoadBody')}
                 </button>
               </div>
@@ -122,8 +130,7 @@ export default function FleetV26SkillPackPanel({ panel, onLoadBody }: FleetV26Sk
                 {m.argumentHint ? ` · ${m.argumentHint}` : ''}
                 {m.allowedTools.length > 0 ? ` · ${t('fleet.v26.skillAllowedTools', { tools: m.allowedTools.join(', ') })}` : ''}
               </p>
-              {open ? (
-                <div style={{ marginTop: 8 }}>
+              <div id={detailsId} hidden={!open} style={{ display: open ? 'block' : 'none', marginTop: 8 }}>
                   {loading === m.name ? (
                     <p style={{ margin: 0, fontSize: 13 }}>{t('fleet.v26.skillLoading')}</p>
                   ) : body !== undefined ? (
@@ -131,8 +138,7 @@ export default function FleetV26SkillPackPanel({ panel, onLoadBody }: FleetV26Sk
                   ) : (
                     <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v26.skillBodyUnavailable')}</p>
                   )}
-                </div>
-              ) : null}
+              </div>
             </li>
           );
         })}
