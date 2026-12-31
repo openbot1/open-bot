@@ -10,9 +10,9 @@ const source = readFileSync(
 test('A2A client form labels are explicitly associated with all three inputs', () => {
   assert.ok(source.includes("import { useEffect, useId, useRef, useState } from 'react'"));
   assert.ok(source.includes('const formId = useId();'));
-  for (const field of ['url', 'token', 'trial-message']) {
-    assert.ok(source.includes(`const ${field === 'trial-message' ? 'trialMessageInputId' : field + 'InputId'} = \`${formId}-${field}\`;`));
-  }
+  assert.ok(source.includes('const urlInputId = `${formId}-url`;'));
+  assert.ok(source.includes('const tokenInputId = `${formId}-token`;'));
+  assert.ok(source.includes('const trialMessageInputId = `${formId}-trial-message`;'));
   assert.ok(source.includes('<label htmlFor={urlInputId}'));
   assert.ok(source.includes('id={urlInputId}'));
   assert.ok(source.includes('<label htmlFor={tokenInputId}'));
