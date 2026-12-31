@@ -26,8 +26,8 @@ const source = readFileSync(
 
 test('all six Template Plugin caught failures are redacted before renderer state', () => {
   assert.ok(source.includes("import { redactTemplatePluginErrorMessage } from './templatePluginErrorRedaction';"));
-  assert.equal((source.match(/redactTemplatePluginErrorMessage\\(e, t\\('pluginTemplate\\./g) ?? []).length, 6);
-  assert.doesNotMatch(source, /e instanceof Error\\s*\\?\\s*e\\.message/);
+  assert.equal((source.match(/redactTemplatePluginErrorMessage\(e, t\('pluginTemplate\./g) ?? []).length, 6);
+  assert.doesNotMatch(source, /e instanceof Error\s*\?\s*e\.message/);
   assert.equal((source.match(/role="alert" aria-live="assertive" aria-atomic="true"/g) ?? []).length, 2);
   assert.ok(source.includes('setLoadError(redactTemplatePluginErrorMessage(e, t(\'pluginTemplate.loadError\')));'));
 });
