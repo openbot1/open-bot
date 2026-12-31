@@ -7,11 +7,18 @@ const source = readFileSync(
   'utf8',
 );
 
-test('MCP Tasks loading and empty states are announced as polite atomic status updates', () => {
-  assert.match(source, /role="status" aria-live="polite" aria-atomic="true" data-testid="mcp-tasks-loading"/);
-  assert.match(source, /role="status" aria-live="polite" aria-atomic="true" data-testid="mcp-tasks-empty"/);
-  assert.ok(source.includes("{t('mcpTasks.loading')}"));
-  assert.ok(source.includes("{t('mcpTasks.empty')}"));
+test('MCP Tasks uses one persistent polite status region populated after mount', () => {
+  assert.equal((source.match(/role="status"/g) ?? []).length, 1, 'one live region must remain mounted across all states');
+  assert.match(
+    source,
+    /<p\s+className=\{statusMessage !== '' \? 'empty' : undefined\}\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="mcp-tasks-status"\s*>\s*\{statusMessage\}\s*<\/p>/,
+  );
+  assert.match(source, /const \[statusMessage, setStatusMessage\] = useState\(''\);/);
+  assert.match(
+    source,
+    /useEffect\(\(\) => \{\s*setStatusMessage\(\s*loading \? t\('mcpTasks\.loading'\) : tasks\.length === 0 \? t\('mcpTasks\.empty'\) : '',\s*\);\s*\}, \[loading, tasks\.length, t\]\);/,
+  );
+  assert.doesNotMatch(source, /data-testid="mcp-tasks-(?:loading|empty)"/);
 });
 
 test('MCP Tasks load and cancellation errors are announced assertively', () => {
