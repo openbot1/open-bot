@@ -493,11 +493,114 @@ test('smoke UI-13: nav menu, theme, palette, delete modal, cron builder', { skip
       'phone palette stays inside its 390px viewport: ' + JSON.stringify(mobileGeometry));
     const mobile = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     fs.writeFileSync(path.join(dir, 'command-palette-mobile-390x844.png'), Buffer.from(mobile.data, 'base64'));
+
+    // The status node must exist before filtering, remain the same node while
+    // results disappear, and be the combobox description only in the empty state.
+    const persistentStatusBefore = await evalJsStrict(`(() => {
+      const input = document.querySelector('[data-testid="command-palette-input"]');
+      const status = document.querySelector('.palette-empty');
+      const listbox = document.querySelector('#command-palette-options');
+      return {
+        id: status?.id ?? '',
+        role: status?.getAttribute('role'),
+        live: status?.getAttribute('aria-live'),
+        atomic: status?.getAttribute('aria-atomic'),
+        text: status?.textContent?.trim() ?? '',
+        outsideListbox: !!status && !!listbox && !listbox.contains(status),
+        describedBy: input?.getAttribute('aria-describedby'),
+        silentClass: status?.classList.contains('palette-empty-silent') ?? false,
+      };
+    })()`);
+    assert.ok(persistentStatusBefore.id, 'the polite status node exists before filtering');
+    assert.equal(persistentStatusBefore.role, 'status');
+    assert.equal(persistentStatusBefore.live, 'polite');
+    assert.equal(persistentStatusBefore.atomic, 'true');
+    assert.equal(persistentStatusBefore.text, '', 'the persistent status is silent while results exist');
+    assert.equal(persistentStatusBefore.outsideListbox, true);
+    assert.equal(persistentStatusBefore.silentClass, true, 'the mounted status is visually clipped while results exist');
+    assert.equal(persistentStatusBefore.describedBy, null, 'combobox does not describe the empty status when results exist');
+
+    assert.equal(
+      await typeIntoInput('[data-testid="command-palette-input"]', 'zzzz__no_match_openbot_812__'),
+      true,
+      'typing a query with no matching Command Palette results',
+    );
+    await waitFor(
+      `(() => {
+        const input = document.querySelector('[data-testid="command-palette-input"]');
+        const statusId = input?.getAttribute('aria-describedby');
+        const status = statusId ? document.getElementById(statusId) : null;
+        const listbox = document.querySelector('#command-palette-options');
+        return !!status && status.classList.contains('palette-empty')
+          && !!listbox && status.textContent.trim().length > 0
+          && listbox.querySelectorAll('[role="option"]').length === 0;
+      })()`,
+      10_000,
+      'persistent status to announce the empty result state beside an empty listbox',
+    );
+    const emptyStateVisual = await evalJsStrict(`(() => {
+      const input = document.querySelector('[data-testid="command-palette-input"]');
+      const statusId = input?.getAttribute('aria-describedby');
+      const status = statusId ? document.getElementById(statusId) : null;
+      const listbox = document.querySelector('#command-palette-options');
+      return {
+        text: status?.textContent?.trim() ?? '',
+        role: status?.getAttribute('role'),
+        live: status?.getAttribute('aria-live'),
+        atomic: status?.getAttribute('aria-atomic'),
+        outsideListbox: !!status && !!listbox && !listbox.contains(status),
+        describedBy: statusId,
+        statusId: status?.id ?? '',
+        optionCount: listbox?.querySelectorAll('[role="option"]').length ?? -1,
+        activeDescendant: input?.getAttribute('aria-activedescendant') ?? null,
+        resultCountText: document.querySelector('.command-palette-count')?.textContent?.trim() ?? '',
+        silentClass: status?.classList.contains('palette-empty-silent') ?? true,
+      };
+    })()`);
+    assert.equal(emptyStateVisual.role, 'status', 'empty results expose a status role');
+    assert.equal(emptyStateVisual.live, 'polite', 'empty results announce politely');
+    assert.equal(emptyStateVisual.atomic, 'true', 'empty status is announced atomically');
+    assert.equal(emptyStateVisual.outsideListbox, true, 'empty status is outside the options listbox');
+    assert.equal(emptyStateVisual.describedBy, emptyStateVisual.statusId, 'combobox describes the empty status');
+    assert.equal(emptyStateVisual.statusId, persistentStatusBefore.id, 'the same status node persists across filtering');
+    assert.equal(emptyStateVisual.silentClass, false, 'the empty-state message is visible after filtering');
+    assert.equal(emptyStateVisual.optionCount, 0, 'zero-result listbox contains no options');
+    assert.equal(emptyStateVisual.activeDescendant, null, 'combobox does not reference a missing active option');
+    assert.equal(emptyStateVisual.resultCountText, '', 'the nonzero result-count status stays silent when no results match');
+    assert.ok(emptyStateVisual.text.length > 0, 'localized empty-state message is visible');
+
+    const emptyMobileGeometry = await evalJsStrict(`(() => {
+      const r = document.querySelector('.command-palette').getBoundingClientRect();
+      return { left: r.left, right: r.right, viewport: window.innerWidth };
+    })()`);
+    assert.ok(emptyMobileGeometry.left >= 0 && emptyMobileGeometry.right <= emptyMobileGeometry.viewport,
+      'phone zero-result palette stays inside its viewport: ' + JSON.stringify(emptyMobileGeometry));
+    const emptyMobile = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-empty-mobile-390x844.png'), Buffer.from(emptyMobile.data, 'base64'));
+
+    await cdp.cdpCall('Emulation.setDeviceMetricsOverride', {
+      width: 1440, height: 900, deviceScaleFactor: 1, mobile: false,
+    });
+    await sleep(250);
+    const emptyDesktopGeometry = await evalJsStrict(`(() => {
+      const r = document.querySelector('.command-palette').getBoundingClientRect();
+      return { left: r.left, right: r.right, viewport: window.innerWidth };
+    })()`);
+    assert.ok(emptyDesktopGeometry.left >= 0 && emptyDesktopGeometry.right <= emptyDesktopGeometry.viewport,
+      'desktop zero-result palette stays inside its viewport: ' + JSON.stringify(emptyDesktopGeometry));
+    const emptyDesktop = await cdp.cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(path.join(dir, 'command-palette-empty-desktop-1440x900.png'), Buffer.from(emptyDesktop.data, 'base64'));
     await cdp.cdpCall('Emulation.clearDeviceMetricsOverride', {});
     fs.writeFileSync(path.join(dir, 'palette-contract.json'), JSON.stringify({
       revision: process.env.OBSIDIAN_PALETTE_HEAD_SHA ?? null,
       viewports: ['1440x900', '390x844'],
       results: paletteVisual,
+      zeroResults: {
+        viewports: ['1440x900', '390x844'],
+        ...emptyStateVisual,
+        mobileGeometry: emptyMobileGeometry,
+        desktopGeometry: emptyDesktopGeometry,
+      },
     }, null, 2) + '\\n');
   }
   assert.equal(await typeIntoInput('[data-testid="command-palette-input"]', 'tự động'), true, 'typing in the palette');
