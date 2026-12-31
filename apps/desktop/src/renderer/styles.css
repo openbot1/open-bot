@@ -1785,7 +1785,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --danger: #C0392B; --ok: #2E7D4F; --warn: #B7791F; --radius: 12px;
   --rail: #101012; --rail-raised: #1A1A1E; --rail-hover: #232329;
   --rail-text: #F2F0EA; --rail-dim: rgba(242,240,234,.62);
-  --signal: #C8F169; --code-string: #276749; --code-number: #765300; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
+  --signal: #C8F169; --signal-interactive: #526B1B; --code-string: #276749; --code-number: #765300; --font-display: "Noto Serif", Georgia, "Times New Roman", serif;
   --surface-muted: #F1EEE6; --surface-hover: #F3F0E8; --surface-active: #EAE5D9;
   --focus-ring: rgba(23,23,26,.28);
   --shadow-pop: 0 16px 40px rgba(23,23,26,.16), 0 2px 8px rgba(23,23,26,.08);
@@ -1799,6 +1799,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
   --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
   --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
   --signal: #C8F169;
+  --signal-interactive: #C8F169;
   --code-string: #86EFAC; --code-number: #F0C75E;
   --focus-ring: rgba(242,240,234,.35);
 }
@@ -1810,6 +1811,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
     --bubble-user: #F2F0EA; --bubble-user-text: #17171A; --bubble-bot: #1C1C1F;
     --surface-muted: #1C1C1F; --surface-hover: #222227; --surface-active: #2A2A2E;
   --signal: #C8F169;
+    --signal-interactive: #C8F169;
     --code-string: #86EFAC; --code-number: #F0C75E;
     --focus-ring: rgba(242,240,234,.35);
   }
@@ -1817,7 +1819,7 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 :root[data-theme="paper"] {
   --accent: #4A3220; --accent-text: #FFF8EC;
   --bubble-user: #4A3220; --bubble-user-text: #FFF8EC;
-  --text-dim: #6D6252; --signal: #A98A3D;
+  --text-dim: #6D6252; --signal: #A98A3D; --signal-interactive: #71571B;
   --surface-muted: #F0E8D5; --code-string: #276749; --code-number: #765300;
 }
 
@@ -2557,13 +2559,15 @@ progress::-moz-progress-bar { background: var(--accent); }
   transform: translateY(-2px);
 }
 .chat-starter-prompts-grid .chat-starter-prompt:hover .chat-starter-prompt-arrow {
-  color: var(--signal);
+  color: var(--signal-interactive);
   transform: translate(2px, -2px);
 }
 .chat-starter-prompts-grid .chat-starter-prompt:focus-visible {
-  outline: 2px solid var(--signal);
+  outline: 2px solid var(--signal-interactive);
   outline-offset: 3px;
-  border-color: var(--signal);
+  border-color: 
+  outline-offset: 3px;
+  border-color: var(--signal-interactive);
 }
 @media (max-width: 1060px) {
   .chat-starter-prompts-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

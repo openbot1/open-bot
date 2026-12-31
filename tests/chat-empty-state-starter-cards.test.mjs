@@ -37,13 +37,39 @@ test('starter prompt cards preserve their original insert-and-focus behavior', (
   );
 });
 
-test('Signal focus and hover token resolves in manual and system dark themes', () => {
-  const manualDark = styles.match(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+function contrastRatio(foreground, background) {
+  const luminance = (hex) => {
+    const channels = hex.match(/[0-9a-f]{2}/gi).map((value) => parseInt(value, 16) / 255);
+    const linear = channels.map((value) =>
+      value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4,
+    );
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  };
+  const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+  return (values[0] + 0.05) / (values[1] + 0.05);
+}
+
+test('starter-card Signal interactions meet contrast in light, Paper, and dark themes', () => {
+  const light = styles.match(/:root,\s*:root\[data-theme="light"\]\s*\{([\s\S]*?)\n\}/)?.[1] ?? '';
+  const manualDark = [...styles.matchAll(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n\}/g)].at(-1)?.[1] ?? '';
   const systemDark = styles.match(/@media \(prefers-color-scheme: dark\)\s*\{\s*:root:not\(\[data-theme\]\)\s*\{([\s\S]*?)\n\s*\}/)?.[1] ?? '';
-  const paper = styles.match(/:root\[data-theme="paper"\]\s*\{\s*--accent: #4A3220;([\s\S]*?)\n\}/)?.[0] ?? '';
-  assert.ok(manualDark.includes('--signal: #C8F169;'), 'manual dark theme defines the Signal accent');
-  assert.ok(systemDark.includes('--signal: #C8F169;'), 'system dark theme defines the Signal accent');
-  assert.ok(paper.includes('--signal: #A98A3D;'), 'Paper theme keeps its warm Signal accent');
+  const paper = [...styles.matchAll(/:root\[data-theme="paper"\]\s*\{([\s\S]*?)\n\}/g)].at(-1)?.[1] ?? '';
+
+  assert.ok(light.includes('--signal: #C8F169;'), 'Light keeps the Signal brand token');
+  assert.ok(light.includes('--signal-interactive: #526B1B;'), 'Light uses a readable interactive Signal shade');
+  assert.ok(manualDark.includes('--signal: #C8F169;'));
+  assert.ok(manualDark.includes('--signal-interactive: #C8F169;'), 'manual Dark keeps luminous Signal interactions');
+  assert.ok(systemDark.includes('--signal: #C8F169;'));
+  assert.ok(systemDark.includes('--signal-interactive: #C8F169;'), 'system Dark keeps luminous Signal interactions');
+  assert.ok(paper.includes('--signal: #A98A3D;'), 'Paper keeps its warm Signal brand token');
+  assert.ok(paper.includes('--signal-interactive: #71571B;'), 'Paper uses a readable warm interactive shade');
+
+  assert.ok(contrastRatio('#526B1B', '#F3F0E8') >= 4.5, 'Light hover arrow and focus indicator exceed 4.5:1');
+  assert.ok(contrastRatio('#71571B', '#F3ECDB') >= 4.5, 'Paper hover arrow and focus indicator exceed 4.5:1');
+  assert.ok(contrastRatio('#C8F169', '#131315') >= 3, 'Dark focus indicator exceeds 3:1');
+  assert.ok(styles.includes('color: var(--signal-interactive);'));
+  assert.ok(styles.includes('outline: 2px solid var(--signal-interactive);'));
+  assert.ok(styles.includes('border-color: var(--signal-interactive);'));
 });
 
 test('starter prompt cards have responsive Obsidian & Signal styling and keyboard focus', () => {
