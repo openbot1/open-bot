@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -125,6 +125,7 @@ function formatIdle(ms: number | null): string {
 
 export default function FleetV28RuntimePanel({ panel }: { panel?: FleetV28RuntimePanelView }) {
   const t = useT();
+  const disclosureBaseId = useId();
   const [expanded, setExpanded] = useState<string | null>(null);
   const view = panel ?? demoFleetV28RuntimePanel();
   return (
@@ -145,17 +146,20 @@ export default function FleetV28RuntimePanel({ panel }: { panel?: FleetV28Runtim
         <ul style={{ margin: 0, paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {view.runtimes.map((row) => {
             const isOpen = expanded === row.conversationId;
+            const detailsId = `${disclosureBaseId}-runtime-${encodeURIComponent(row.conversationId)}`;
             return (
               <li key={row.conversationId}>
                 <button
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : row.conversationId)}
+                  aria-expanded={isOpen}
+                  aria-controls={detailsId}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
                   <strong>{row.conversationId}</strong> — {t(`fleet.v28.status.${row.state}`)} ·{' '}
                   {t('fleet.v28.health')}: {t(`fleet.v28.health.${row.health}`)}
                 </button>
-                {isOpen && (
+                <div id={detailsId} hidden={!isOpen} style={{ display: isOpen ? 'block' : 'none' }}>
                   <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
                     <dt>{t('fleet.v28.conversation')}</dt><dd style={{ margin: 0 }}>{row.conversationId}</dd>
                     <dt>{t('fleet.v28.profile')}</dt><dd style={{ margin: 0 }}>{row.profileId}</dd>
@@ -173,7 +177,7 @@ export default function FleetV28RuntimePanel({ panel }: { panel?: FleetV28Runtim
                       </>
                     )}
                   </dl>
-                )}
+                </div>
               </li>
             );
           })}
