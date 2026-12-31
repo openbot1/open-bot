@@ -16,7 +16,7 @@ test('all DoctorTeamPanel exception and import-failure sinks use the canonical d
   assert.ok(source.includes("import { safeTeamErrorMessage } from './teamErrorRedaction';"));
   assert.equal((source.match(/safeTeamErrorMessage\(/g) ?? []).length, 5);
   assert.doesNotMatch(source, /e instanceof Error\s*\?\s*e\.message/);
-  assert.ok(source.includes("safeTeamErrorMessage(res.failures.join('\\n')"));
+  assert.ok(source.includes("safeTeamErrorMessage(res.failures.join('\n')"));
   assert.ok(source.includes('window.openBot.importTeamApply({ bundle, overwrite })'));
   assert.ok(source.includes('window.openBot.updateBot({'));
 });
