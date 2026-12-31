@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactFleetPersistedDiagnostic } from './fleetPersistedDiagnosticRedaction';
 
 /**
  * Fleet v20 hook panel (v1.33, Team T6) — manage hooks: hook list,
@@ -170,7 +171,7 @@ export default function FleetV20HookPanel(props: FleetV20HookPanelProps) {
                 <strong>{r.name}</strong>
                 <div className="row-sub">{r.id}</div>
                 <div className="row-sub">{r.description}</div>
-                {r.lastError ? <div className="row-error">{r.lastError}</div> : null}
+                {r.lastError ? <div className="row-error">{redactFleetPersistedDiagnostic(r.lastError)}</div> : null}
               </td>
               <td>{r.eventPattern}</td>
               <td>{r.blocking ? t('fleetV20.yes') : t('fleetV20.no')}</td>
