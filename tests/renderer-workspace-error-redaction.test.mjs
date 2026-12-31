@@ -33,7 +33,7 @@ test('all 26 caught operational-workspace exceptions use the canonical display r
   let total = 0;
   for (const file of files) {
     assert.ok(file.source.includes("import { redactWorkspaceErrorMessage } from './workspaceErrorRedaction';"), file.name + ' imports the wrapper');
-    const calls = (file.source.match(/redactWorkspaceErrorMessage\(e,/g) ?? []).length;
+      (file.source.match(/redactWorkspaceErrorMessage\(/g) ?? []).length,
     assert.equal(calls, file.count, file.name + ' guards all caught exception display paths');
     assert.doesNotMatch(file.source, /e instanceof Error\s*\?\s*e\.message/, file.name + ' does not expose raw exception text');
     total += file.count;
@@ -112,7 +112,7 @@ test('display sanitization does not mutate objects or replace any host payload b
     );
     assert.doesNotMatch(
       file.source,
-      /window\\.openBot\\.[A-Za-z0-9_]+\\([^;]*redactWorkspaceErrorMessage\\(/s,
+      /window\.openBot\.[A-Za-z0-9_]+\([^;]*redactWorkspaceErrorMessage\(/s,
       file.name + ' never passes a redacted display string into an IPC request',
     );
   }
