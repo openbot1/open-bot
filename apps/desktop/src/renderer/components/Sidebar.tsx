@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useModalFocus } from './useModalFocus';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
@@ -169,6 +169,13 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
   const [deleteTarget, setDeleteTarget] = useState<ThreadView | null>(null);
   const deleteThreadOpenerRef = useRef<HTMLElement | null>(null);
   const [toolFilter, setToolFilter] = useState('');
+  // Reset after React commits the expanded DOM. Scheduling the reset from
+  // the click handler can run before the hidden phone scroll region is revealed.
+  useLayoutEffect(() => {
+    if (collapsed) return;
+    const scrollRegion = document.getElementById('workspace-sidebar-scroll');
+    if (scrollRegion) scrollRegion.scrollTop = 0;
+  }, [collapsed]);
   const navItems = [
     { key: 'dashboard', icon: 'dashboard' as IconName, label: t('sidebar.dashboard'), onOpen: onOpenDashboard },
     { key: 'plans', icon: 'plans' as IconName, label: t('sidebar.plans'), onOpen: onOpenPlanner },
@@ -268,21 +275,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!collapsed}
           aria-controls="workspace-sidebar-scroll"
-          onClick={() => {
-            if (!collapsed) {
-              onToggleCollapse();
-              return;
-            }
-            // The region is display:none while collapsed; resetting before
-            // React reveals it can be discarded by scroll restoration. Reset
-            // on the next frame so every primary route starts in the visible
-            // portion of the opened drawer.
-            onToggleCollapse();
-            requestAnimationFrame(() => {
-              const scrollRegion = document.getElementById('workspace-sidebar-scroll');
-              if (scrollRegion) scrollRegion.scrollTop = 0;
-            });
-          }}
+          onClick={onToggleCollapse}
         >
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
         </button>
