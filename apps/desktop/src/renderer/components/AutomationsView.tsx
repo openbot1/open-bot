@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
+import { redactAutomationErrorMessage } from './automationErrorRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   buildCronExpression,
