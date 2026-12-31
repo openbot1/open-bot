@@ -288,6 +288,13 @@ test('renderer: ComputersView polls computers:list every 5s while open; queue + 
   assert.equal(await evalJs(bodyHas('Tự giảm tải: máy host đang bận')), true, 'pause reason detail shown');
   // Auto-shed opt-in starts unchecked (off by default).
   assert.equal(await evalJs(`(() => { const c = document.querySelector('input[type="checkbox"]'); return c ? !c.checked : null; })()`), true, 'auto-shed starts unchecked');
+  // The component intentionally pauses its interval while document.hidden.
+  // Make the test's visibility precondition explicit instead of depending on
+  // which Electron window the runner most recently focused.
+  assert.equal(await evalJs(`(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    return document.hidden;
+  })()`), false, 'polling test explicitly models a visible document');
   // Polling: list is called on mount, then again after ~5s and ~10s.
   const firstCalls = await evalJs(`window.__listCalls`);
   assert.ok(firstCalls >= 1, `list called at least once on mount (got ${firstCalls})`);
