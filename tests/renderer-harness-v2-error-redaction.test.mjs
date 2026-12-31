@@ -27,6 +27,7 @@ const source = readFileSync(
 test('all six Harness v2 caught exceptions are sanitized before renderer error state', () => {
   assert.ok(source.includes("import { redactHarnessV2ErrorMessage } from './harnessV2ErrorRedaction';"));
   assert.equal((source.match(/redactHarnessV2ErrorMessage\(e, t\('harness2\./g) ?? []).length, 6);
+  assert.ok(source.includes("redactHarnessV2ErrorMessage(latest.error, t('harness2.loadError')).slice(0, 200)"));
   assert.doesNotMatch(source, /setError\(e instanceof Error\s*\?\s*e\.message/);
   assert.match(source, /<div className="error-banner" role="alert" aria-live="assertive" aria-atomic="true">/);
 });
@@ -67,5 +68,5 @@ test('unknown and empty failures use localized fallback; display sanitization ne
   assert.equal(original.authorization, 'Bearer INLINE_SOURCE_HARNESS_TOKEN');
   assert.ok(source.includes('window.openBot.createHarnessRoutine({'));
   assert.ok(source.includes('window.openBot.runHarnessRoutineNow(routine.id)'));
-  assert.ok(source.includes('latest.error.slice(0, 200)'));
+  assert.ok(source.includes('latest.error ?'));
 });
