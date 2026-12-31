@@ -20,6 +20,18 @@ interface Props {
   onBack: () => void;
 }
 
+const EMPTY_LIVE_REGION_STYLE = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+} as const;
+
 export default function A2aClientView({ onBack }: Props) {
   const t = useT();
   const formId = useId();
@@ -190,18 +202,31 @@ export default function A2aClientView({ onBack }: Props) {
       <button className="btn secondary" onClick={onBack}>{t('a2a.back')}</button>
       <h2>🔗 {t('a2a.title')}</h2>
       <p>{t('a2a.intro')}</p>
+      <p
+        className={error ? 'error' : undefined}
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        style={error ? undefined : EMPTY_LIVE_REGION_STYLE}
+      >
+        {error}
+      </p>
       {error && (
-        <>
-          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
-          {/* v0.71 (audit): the trusted-agents load had a loading line
-              and an error but no retry — leaving the view was the only
-              way to reload. */}
-          <button className="btn secondary" data-testid="a2a-retry" onClick={() => void load()}>
-            {t('a2a.retry')}
-          </button>
-        </>
+        /* v0.71 (audit): keep the retry affordance next to the persistent
+           alert region without conditionally mounting the live region. */
+        <button className="btn secondary" data-testid="a2a-retry" onClick={() => void load()}>
+          {t('a2a.retry')}
+        </button>
       )}
-      {notice && <p className="notice ok" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
+      <p
+        className={notice ? 'notice ok' : undefined}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={notice ? undefined : EMPTY_LIVE_REGION_STYLE}
+      >
+        {notice}
+      </p>
 
       <h3>{t('a2a.trustButton')}</h3>
       <label htmlFor={urlInputId} style={{ display: 'block', marginBottom: 4 }}>{t('a2a.urlLabel')}</label>
