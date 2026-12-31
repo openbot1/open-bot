@@ -10,7 +10,9 @@ const source = readFileSync(
 test('A2A peer disclosure exposes its expanded state and controls the matching detail region', () => {
   assert.ok(source.includes('aria-expanded={isOpen}'));
   assert.ok(source.includes('aria-controls={`a2a-peer-details-${peer.peerId}`}'));
-  assert.ok(source.includes('<dl id={`a2a-peer-details-${peer.peerId}`}'));
+  assert.ok(source.includes('id={`a2a-peer-details-${peer.peerId}`}'));
+  assert.ok(source.includes('hidden={!isOpen}'));
+  assert.doesNotMatch(source, /\{isOpen && \(\s*<dl/);
   assert.ok(source.includes('onClick={() => setExpanded(isOpen ? null : peer.peerId)}'));
 });
 
