@@ -7,6 +7,7 @@ import type {
   MarketplaceV2EntryView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactBotMarketplaceErrorMessage } from './botMarketplaceErrorRedaction';
 
 /**
  * Bot marketplace v2 — searchable catalog of bot templates and locally
@@ -101,7 +102,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       }
       setEntries(results);
     } catch (err) {
-      setError((err as Error).message || t('marketplace.loadError'));
+      setError(redactBotMarketplaceErrorMessage(err, t('marketplace.loadError')));
     } finally {
       setLoading(false);
     }
@@ -126,7 +127,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       onBotInstalled(bot);
       await search();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
       setInstallingId(null);
     }
@@ -151,7 +152,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       );
       setNotice(t('botMarketplace.rateSaved'));
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
       setRatingId(null);
     }
@@ -192,7 +193,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       onBotInstalled(result.config);
       await search();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
       setInstallingId(null);
     }
@@ -214,7 +215,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       setNotice(t('botMarketplace.collectionInstalled', { name: collection.name, count: installed }));
       await search();
     } catch (err) {
-      setActionError((err as Error).message || t('botMarketplace.installError'));
+      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
       setInstallingCollectionId(null);
     }
@@ -289,9 +290,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       </div>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
+      {error && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p style={{ color: '#080' }}>{notice}</p>}
-      {actionError && <p style={{ color: '#c00' }}>{actionError}</p>}
+      {actionError && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{actionError}</p>}
 
       {!loading && !error && entries.length === 0 && <p>{t('botMarketplace.noResults')}</p>}
       {!loading &&
