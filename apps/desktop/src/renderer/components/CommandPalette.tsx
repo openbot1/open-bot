@@ -28,7 +28,7 @@
  * it loads itself for the selected bot (missing IPC = no rows, like
  * ChatView).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
 import { filterBots } from './botList';
@@ -103,6 +103,7 @@ export default function CommandPalette({
   onClose,
 }: Props) {
   const t = useT();
+  const emptyStatusId = `${useId()}-empty-status`;
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   // v0.98 (T6): hover only selects a row when the mouse REALLY moves.
@@ -390,6 +391,7 @@ export default function CommandPalette({
           <span aria-hidden="true">⌕</span>
           <input ref={inputRef} className="command-palette-input" type="search" role="combobox"
             aria-autocomplete="list" aria-controls="command-palette-options" aria-expanded="true"
+            aria-describedby={items.length === 0 ? emptyStatusId : undefined}
             aria-activedescendant={items.length > 0 ? `command-palette-option-${active}` : undefined}
             value={query} data-testid="command-palette-input"
             onChange={(event) => { setQuery(event.target.value); setActiveIndex(0); }}
@@ -411,9 +413,17 @@ export default function CommandPalette({
             placeholder={t('palette.placeholder')} aria-label={t('palette.placeholder')} />
           <span className="command-palette-count" role="status" aria-live="polite" aria-atomic="true">{resultCountLabel}</span>
         </div>
+        <div
+          id={emptyStatusId}
+          className={`palette-empty${items.length === 0 ? '' : ' palette-empty-silent'}`}
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {items.length === 0 ? t('palette.empty') : ''}
+        </div>
         <div id="command-palette-options" className="palette-list" role="listbox"
           aria-label={t('palette.title')} onMouseMove={() => { pointerMovedRef.current = true; }}>
-          {items.length === 0 && <div className="palette-empty" role="status">{t('palette.empty')}</div>}
           {groups.map((group) => {
             const rows = items.map((item, index) => ({ item, index })).filter(({ item }) => item.group === group.id);
             if (rows.length === 0) return null;
