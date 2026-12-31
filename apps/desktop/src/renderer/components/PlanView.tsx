@@ -27,6 +27,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BotConfigLike } from '../types';
 import { useT } from '../i18n/useT';
+import { redactPlanErrorMessage, redactPlanErrorText } from './planErrorRedaction';
 import {
   PLAN_STORE_KEY,
   addUiPlan,
@@ -102,6 +103,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   const [newStepTitle, setNewStepTitle] = useState('');
   const [dispatchBotId, setDispatchBotId] = useState('');
   const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
   // v0.98 (Team T4 — planning v2): run-bound plans from the coordinator.
   const [templates, setTemplates] = useState<PlanTemplateOption[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState('');
@@ -164,7 +166,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           };
         });
       } catch {
-        setNotice(t('planner.loadError'));
+        setError(t('planner.loadError'));
+        setNotice('');
       }
       try {
         const { templates: found } = await api.listPlanTemplates();
@@ -229,6 +232,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   const update = (next: PlanStore) => setStore(next);
 
   const createPlan = () => {
+    setError('');
     try {
       const plan = createUiPlan(newTitle, {
         detail: newDetail || undefined,
@@ -241,7 +245,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
       setNewSteps('');
       setNotice('');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.createError'));
+      setError(redactPlanErrorMessage(e, t('planner.createError')));
+      setNotice('');
     }
   };
 
@@ -250,6 +255,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   // `<userData>/run-plans/` and reports progress via `plan:event`.
   const createRunPlan = async () => {
     if (!runPlanBotId || runBusy) return;
+    setError('');
     setRunBusy(true);
     try {
       const { plan } = await window.openBot.createRunPlan({
@@ -275,7 +281,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
       setNewSteps('');
       setNotice('');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.createError'));
+      setError(redactPlanErrorMessage(e, t('planner.createError')));
+      setNotice('');
     } finally {
       setRunBusy(false);
     }
@@ -287,6 +294,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   const createFromTemplate = async () => {
     const template = templates.find((x) => x.id === selectedTemplateId);
     if (!template || !runPlanBotId || runBusy) return;
+    setError('');
     const vars: Record<string, string> = {};
     for (const [k, v] of Object.entries(templateVars)) {
       if (v.trim()) vars[k] = v.trim();
@@ -314,7 +322,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
       setTemplateVars({});
       setNotice('');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.createError'));
+      setError(redactPlanErrorMessage(e, t('planner.createError')));
+      setNotice('');
     } finally {
       setRunBusy(false);
     }
@@ -327,6 +336,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   const decideProposal = async (decision: 'approve' | 'reject') => {
     const proposal = selectedPlan?.replanProposal;
     if (!proposal || runBusy) return;
+    setError('');
     setRunBusy(true);
     try {
       const { plan } = await window.openBot.decideReplan({
@@ -349,7 +359,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
       }
       setNotice(t(decision === 'approve' ? 'planner.replanApproved' : 'planner.replanRejected'));
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.actionError'));
+      setError(redactPlanErrorMessage(e, t('planner.actionError')));
+        setNotice('');
     } finally {
       setRunBusy(false);
     }
@@ -360,11 +371,13 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   // attached plan is detached first so the next chat run is clean.
   const deleteSelected = async () => {
     if (!selectedPlan) return;
+    setError('');
     if (selectedPlan.remote) {
       try {
         await window.openBot.deleteRunPlan(selectedPlan.id);
       } catch (e) {
-        setNotice(e instanceof Error ? e.message : t('planner.actionError'));
+        setError(redactPlanErrorMessage(e, t('planner.actionError')));
+        setNotice('');
         return;
       }
     }
@@ -374,16 +387,19 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
   };
 
   const stepAction = (fn: (s: PlanStore) => PlanStore) => {
+    setError('');
     try {
       update(fn(store));
       setNotice('');
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.actionError'));
+      setError(redactPlanErrorMessage(e, t('planner.actionError')));
+        setNotice('');
     }
   };
 
   const dispatchNext = () => {
     if (!selectedPlan || !dispatchBotId) return;
+    setError('');
     try {
       const { store: next, step } = dispatchUiStep(store, selectedPlan.id, dispatchBotId);
       update(next);
@@ -393,7 +409,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           : t('planner.nothingToDispatch'),
       );
     } catch (e) {
-      setNotice(e instanceof Error ? e.message : t('planner.actionError'));
+      setError(redactPlanErrorMessage(e, t('planner.actionError')));
+        setNotice('');
     }
   };
 
@@ -524,7 +541,8 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
           </section>
         )}
       </div>
-      {notice && <p className="plan-workspace__notice" role="status">{notice}</p>}
+      {error && <p className="plan-workspace__error error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="plan-error">{error}</p>}
+      {notice && <p className="plan-workspace__notice" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
 
       {store.plans.length > 0 && (
         <section className="plan-workspace__list-section">
@@ -639,7 +657,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
             >
               <strong>{t('planner.stuckTitle')}</strong>
               <div>{stuckReasonLabel(stuckShown.reason)}</div>
-              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{stuckShown.detail}</div>
+              <div style={{ fontSize: 13, color: 'var(--text-dim)' }}>{redactPlanErrorText(stuckShown.detail, t('planner.actionError'))}</div>
               <div style={{ fontSize: 13, marginTop: 4 }}>
                 {t('planner.stuckSuggestions')}: {stuckShown.suggestions.map((s) => t(`planner.suggestion.${s}`)).join(' · ')}
               </div>
@@ -732,7 +750,7 @@ export default function PlanView({ bots, onBack, activeRunPlanId, onRunPlanChang
                   {step.attempts > 0 ? ` · ${t('planner.attempts', { count: String(step.attempts) })}` : ''}
                 </span>
                 {step.error && (
-                  <div style={{ fontSize: 13, color: '#b91c1c' }}>{step.error}</div>
+                  <div className="plan-workspace__step-error">{redactPlanErrorText(step.error, t('planner.actionError'))}</div>
                 )}
                 {/* v0.98: manual step controls are local-only — a
                     coordinator plan's steps are driven by its run. */}
