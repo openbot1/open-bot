@@ -25,6 +25,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { appendFleetAuditEvent } from './audit';
 import type { FleetStatusView } from './types';
 
@@ -194,13 +195,105 @@ export function saveFleetConsoleUsers(rootDir: string, users: FleetConsoleUser[]
   const filePath = getFleetConsoleUsersPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
   try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // chmod is best-effort on platforms without POSIX modes.
+    fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+    try {
+      fs.chmodSync(tmp, 0o600);
+    } catch {
+      // chmod is best-effort on platforms without POSIX modes.
+    }
+    fs.renameSync(tmp, filePath);
+  } catch (error) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // Preserve the original write/rename error; the temporary copy is not authoritative.
+    }
+    throw error;
   }
-  fs.renameSync(tmp, filePath);
+}
+
+interface FleetConsoleMutationAuditInput {
+  actor: string;
+  action: string;
+  target: string;
+  detail?: Record<string, unknown>;
+}
+
+type FleetConsoleMutationPhase = 'intent' | 'applied' | 'failed' | 'rolled-back' | 'needs-recovery';
+
+function appendFleetConsoleMutationPhase(
+  rootDir: string,
+  input: FleetConsoleMutationAuditInput,
+  operationId: string,
+  phase: FleetConsoleMutationPhase,
+): void {
+  appendFleetAuditEvent(rootDir, {
+    actor: input.actor,
+    action: phase === 'applied' ? input.action : `${input.action}.${phase}`,
+    target: input.target,
+    detail: {
+      ...(input.detail ?? {}),
+      operationId,
+      phase,
+    },
+  });
+}
+
+/**
+ * Persist a console directory mutation only after its audit intent is durable.
+ * If the applied event cannot be appended, restore the previous atomic snapshot.
+ * A durable unresolved intent remains when state compensation or its resolution
+ * cannot be completed, so the caller receives an operation id to investigate.
+ */
+function commitFleetConsoleUsersChange<T>(
+  rootDir: string,
+  previous: FleetConsoleUser[],
+  next: FleetConsoleUser[],
+  result: T,
+  audit: FleetConsoleMutationAuditInput,
+): T {
+  const operationId = randomUUID();
+
+  // Fail closed before changing fleet-users.json if audit storage is unavailable.
+  appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'intent');
+
+  try {
+    saveFleetConsoleUsers(rootDir, next);
+  } catch (stateError) {
+    try {
+      appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'failed');
+    } catch {
+      // The durable intent still records the requested operation; state was not replaced.
+    }
+    throw stateError;
+  }
+
+  try {
+    appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'applied');
+  } catch {
+    try {
+      saveFleetConsoleUsers(rootDir, previous);
+    } catch {
+      try {
+        appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'needs-recovery');
+      } catch {
+        // The initial intent remains durable and carries the operation id.
+      }
+      throw new Error(
+        `Fleet Console operation ${operationId} could not be audited or rolled back; manual reconciliation is required.`,
+      );
+    }
+
+    try {
+      appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'rolled-back');
+    } catch {
+      // State is restored. The initial durable intent remains visible for reconciliation.
+    }
+    throw new Error(`Fleet Console operation ${operationId} was rolled back because audit confirmation failed.`);
+  }
+
+  return result;
 }
 
 export interface AddFleetConsoleUserInput {
@@ -213,10 +306,12 @@ export interface AddFleetConsoleUserInput {
 /**
  * FleetConsole — the fleet-wide user directory.
  *
- * Every mutation writes state first, then appends an audit event
- * (same order as FleetManager); a failed audit write throws so the
- * caller knows the event is missing. The last admin cannot be removed
- * or demoted — a fleet with no admin cannot be administered.
+ * Every mutation uses a write-ahead audit intent, an atomic state
+ * replacement, and an applied/failed resolution. If the final audit
+ * confirmation cannot be written, the prior user directory is restored;
+ * an unresolved intent remains visible if compensation itself fails.
+ * The last admin cannot be removed or demoted — a fleet with no admin
+ * cannot be administered.
  */
 export class FleetConsole {
   private readonly rootDir: string;
@@ -263,14 +358,12 @@ export class FleetConsole {
       createdBy: actor.trim(),
       updatedAt: now,
     };
-    saveFleetConsoleUsers(this.rootDir, [...users, user]);
-    appendFleetAuditEvent(this.rootDir, {
+    return commitFleetConsoleUsersChange(this.rootDir, users, [...users, user], user, {
       actor: actor.trim(),
       action: 'console.user-add',
       target: `user:${userId}`,
       detail: { role: user.role },
     });
-    return user;
   }
 
   setRole(userId: string, role: FleetConsoleRole, actor: string): FleetConsoleUser {
@@ -294,17 +387,12 @@ export class FleetConsole {
       role,
       updatedAt: new Date().toISOString(),
     };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return commitFleetConsoleUsersChange(this.rootDir, users, users.map((u) => (u.userId === userId ? updated : u)), updated, {
       actor: actor.trim(),
       action: 'console.role-change',
       target: `user:${userId}`,
       detail: { from: found.role, to: role },
     });
-    return updated;
   }
 
   removeUser(userId: string, actor: string): boolean {
@@ -317,17 +405,12 @@ export class FleetConsole {
     if (found.role === 'admin' && users.filter((u) => u.role === 'admin').length <= 1) {
       throw new Error('cannot remove the last admin of the fleet.');
     }
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.filter((u) => u.userId !== userId),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return commitFleetConsoleUsersChange(this.rootDir, users, users.filter((u) => u.userId !== userId), true, {
       actor: actor.trim(),
       action: 'console.user-remove',
       target: `user:${userId}`,
       detail: { role: found.role },
     });
-    return true;
   }
 
   assignWorkspace(userId: string, workspaceId: string, actor: string): FleetConsoleUser {
@@ -347,17 +430,12 @@ export class FleetConsole {
       workspaceIds: [...found.workspaceIds, wid],
       updatedAt: new Date().toISOString(),
     };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return commitFleetConsoleUsersChange(this.rootDir, users, users.map((u) => (u.userId === userId ? updated : u)), updated, {
       actor: actor.trim(),
       action: 'console.workspace-assign',
       target: `user:${userId}`,
       detail: { workspaceId: wid },
     });
-    return updated;
   }
 
   unassignWorkspace(userId: string, workspaceId: string, actor: string): FleetConsoleUser {
@@ -374,17 +452,12 @@ export class FleetConsole {
       workspaceIds: found.workspaceIds.filter((w) => w !== wid),
       updatedAt: new Date().toISOString(),
     };
-    saveFleetConsoleUsers(
-      this.rootDir,
-      users.map((u) => (u.userId === userId ? updated : u)),
-    );
-    appendFleetAuditEvent(this.rootDir, {
+    return commitFleetConsoleUsersChange(this.rootDir, users, users.map((u) => (u.userId === userId ? updated : u)), updated, {
       actor: actor.trim(),
       action: 'console.workspace-unassign',
       target: `user:${userId}`,
       detail: { workspaceId: wid },
     });
-    return updated;
   }
 }
 
