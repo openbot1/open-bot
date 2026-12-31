@@ -223,7 +223,8 @@ test('timeline event disclosure controls a persistent detail region', () => {
   assert.ok(view.includes(') : null}'), 'full detail content only mounts for the selected event');
   assert.ok(view.includes("style={{ display: isSelected ? 'block' : 'none' }}"));
   assert.ok(!view.includes('{selected?.id === event.id && ('));
-  assert.ok(view.includes("data-testid={isSelected ? 'memory-timeline-detail' : undefined}"));
+  assert.ok(view.includes('data-testid="memory-timeline-detail"'));
+  assert.ok(view.includes('data-testid="memory-timeline-restore"'));
   assert.ok(view.includes("event.kind === 'consolidation' && event.run"));
   assert.ok(view.includes('onClick={() => void restoreVersion(event)}'));
 });
