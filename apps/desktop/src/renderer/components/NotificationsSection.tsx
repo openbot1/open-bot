@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactWorkspaceErrorMessage } from './workspaceErrorRedaction';
 
 /**
  * NotificationsSection (v0.87c) — OS notification preferences, rendered
@@ -52,7 +53,7 @@ export default function NotificationsSection() {
       });
       setError('');
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsLoadError'));
+      setError(redactWorkspaceErrorMessage(e, t('settings.notificationsLoadError')));
     } finally {
       setLoading(false);
     }
@@ -71,7 +72,7 @@ export default function NotificationsSection() {
       await window.openBot.setSettings({ notifications: { ...settings, [key]: next } });
       setSettingsState({ ...settings, [key]: next });
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsSaveError'));
+      setError(redactWorkspaceErrorMessage(e, t('settings.notificationsSaveError')));
     } finally {
       setToggling(false);
     }
@@ -89,7 +90,7 @@ export default function NotificationsSection() {
         setNotice(t('settings.notificationsTestNotShown', { reason: result?.reason ?? 'unknown' }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('settings.notificationsSaveError'));
+      setError(redactWorkspaceErrorMessage(e, t('settings.notificationsSaveError')));
     } finally {
       setTesting(false);
     }
@@ -111,7 +112,7 @@ export default function NotificationsSection() {
       <p className="hint">{t('settings.notificationsIntro')}</p>
       <p className="hint">{t('settings.notificationsHeadlessNote')}</p>
       {loading && <p data-testid="notifications-loading">{t('settings.notificationsLoading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p>{notice}</p>}
       {!loading && settings && (
         <>

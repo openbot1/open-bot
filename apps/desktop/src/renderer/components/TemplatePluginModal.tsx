@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactWorkspaceErrorMessage } from './workspaceErrorRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 
 /**
@@ -96,7 +97,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setLoadError('');
       templatesLoadedOnce.current = true;
     } catch (e) {
-      setLoadError(e instanceof Error ? e.message : t('pluginTemplate.loadError'));
+      setLoadError(redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')));
     } finally {
       if (showLoading) setTemplatesLoading(false);
     }
@@ -167,7 +168,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setSelectedId(saved.id);
       setMessage(t('pluginTemplate.createOk', { name: saved.name }));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      setError(t('common.error', { message: redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
       setBusy(false);
     }
@@ -190,7 +191,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       );
       onInstalled();
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      setError(t('common.error', { message: redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
       setBusy(false);
     }
@@ -219,7 +220,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      setError(t('common.error', { message: redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
       setBusy(false);
     }
@@ -237,7 +238,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       fillForm(imported);
       setMessage(t('pluginTemplate.importOk', { name: imported.name }));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      setError(t('common.error', { message: redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
       setBusy(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -268,7 +269,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       await loadTemplates();
       setMessage(t('pluginTemplate.deleteOk'));
     } catch (e) {
-      setError(t('common.error', { message: e instanceof Error ? e.message : t('pluginTemplate.loadError') }));
+      setError(t('common.error', { message: redactWorkspaceErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
       setBusy(false);
     }
@@ -280,7 +281,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         <h2>{t('pluginTemplate.title')}</h2>
         <p className="hint">{t('pluginTemplate.intro')}</p>
         {message && <p className="success">{message}</p>}
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
 
         <h3>{t('pluginTemplate.listTitle')}</h3>
         {/* v0.70: loading line while the first load is in flight (the
@@ -294,7 +295,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         )}
         {loadError && (
           <>
-            <p className="error" data-testid="templates-error">{loadError}</p>
+            <p className="error" data-testid="templates-error" role="alert" aria-live="assertive" aria-atomic="true">{loadError}</p>
             <button
               className="btn secondary"
               data-testid="templates-retry"
