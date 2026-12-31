@@ -10,7 +10,11 @@ const source = readFileSync(
 test('Fleet v26 dashboard detail disclosure exposes state and a persistent controlled region', () => {
   assert.ok(source.includes("import { useId, useMemo, useState } from 'react'"));
   assert.ok(source.includes('const detailsRegionId = useId();'));
+  assert.ok(source.includes("const detailsAvailable = !['overview', 'resources', 'health'].includes(tab);"));
   assert.ok(source.includes('aria-expanded={expanded}'));
+  assert.ok(source.includes('aria-label={`${expanded ? t(\'fleet.v26.hideDetails\') : t(\'fleet.v26.showDetails\')}: ${t(`fleet.v26.tab.${tab}`)}`}'));
+  assert.ok(source.includes('{detailsAvailable ? ('));
+  assert.ok(!source.includes('<button type="button" onClick={() => setExpanded((v) => !v)}'));
   assert.ok(source.includes('aria-controls={detailsRegionId}'));
   assert.ok(source.includes('id={detailsRegionId}'));
   assert.ok(source.includes('hidden={!expanded}'));
