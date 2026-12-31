@@ -158,7 +158,7 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
                 <dl
                   id={`a2a-peer-details-${peer.peerId}`}
                   hidden={!isOpen}
-                  style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}
+                  style={{ margin: '4px 0 0', fontSize: 13, display: isOpen ? 'grid' : 'none', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}
                 >
                     <dt>{t('fleet.v29.peerUrl')}</dt><dd style={{ margin: 0 }}>{peer.url}</dd>
                     <dt>{t('fleet.v29.peerVersion')}</dt><dd style={{ margin: 0 }}>{peer.version ?? '—'} (A2A {peer.protocolVersion ?? '1.0'})</dd>
