@@ -424,3 +424,32 @@ test('renderer: conversation create, rename and delete are wired to owner callba
   assert.equal(await evalJs('document.activeElement === document.querySelector("[data-testid=\\\"thread-new\\\"]")'),
     true, 'deleting the thread restores focus to the persistent new-thread action');
 });
+
+test('renderer: expanding the sidebar resets the controlled route scroll to its first destination', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSidebar(true)`), true, 'mounting Sidebar collapsed');
+  await waitFor(bodyHas('Bot A'), 10_000, 'collapsed sidebar to mount');
+
+  const scrolled = await evalJs(`() => {
+    const region = document.getElementById('workspace-sidebar-scroll');
+    if (!region) return null;
+    region.style.height = '48px';
+    region.style.maxHeight = '48px';
+    region.style.flex = '0 0 48px';
+    region.style.overflowY = 'auto';
+    region.scrollTop = region.scrollHeight;
+    return { scrollTop: region.scrollTop, scrollHeight: region.scrollHeight };
+  }`);
+  assert.ok(scrolled && scrolled.scrollHeight > 48 && scrolled.scrollTop > 0,
+    'fixture starts with a real nonzero scroll offset before expanding');
+
+  assert.equal(
+    await evalJs(`(() => { const button = document.querySelector('[data-testid="sidebar-collapse-toggle"]'); if (!button) return false; button.click(); return true; })()`),
+    true,
+    'expanding the collapsed workspace rail',
+  );
+  await waitFor(
+    `document.querySelector('[data-testid="sidebar-collapse-toggle"]')?.getAttribute('aria-expanded') === 'true' && document.getElementById('workspace-sidebar-scroll')?.scrollTop === 0`,
+    5_000,
+    'expanded route navigation to reset to the first destination after the layout commit',
+  );
+});

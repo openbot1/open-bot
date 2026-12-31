@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useModalFocus } from './useModalFocus';
 import type { BotConfigLike, ThreadSearchHitView, ThreadView } from '../types';
 import { useT } from '../i18n/useT';
@@ -20,6 +20,14 @@ interface ThreadDeleteDialogProps {
 
 function ThreadDeleteDialog({ thread, opener, onCancel, onConfirm }: ThreadDeleteDialogProps) {
   const t = useT();
+  const wasCollapsedRef = useRef(collapsed);
+  useLayoutEffect(() => {
+    const wasCollapsed = wasCollapsedRef.current;
+    wasCollapsedRef.current = collapsed;
+    if (!wasCollapsed || collapsed) return;
+    const scrollRegion = document.getElementById('workspace-sidebar-scroll');
+    if (scrollRegion) scrollRegion.scrollTop = 0;
+  }, [collapsed]);
   const titleId = useId();
   const messageId = useId();
   const { dialogRef, focusFallbackOnClose } = useModalFocus({
@@ -268,21 +276,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
           aria-label={collapsed ? t('sidebar.expand') : t('sidebar.collapse')}
           aria-expanded={!collapsed}
           aria-controls="workspace-sidebar-scroll"
-          onClick={() => {
-            if (!collapsed) {
-              onToggleCollapse();
-              return;
-            }
-            // The region is display:none while collapsed; resetting before
-            // React reveals it can be discarded by scroll restoration. Reset
-            // on the next frame so every primary route starts in the visible
-            // portion of the opened drawer.
-            onToggleCollapse();
-            requestAnimationFrame(() => {
-              const scrollRegion = document.getElementById('workspace-sidebar-scroll');
-              if (scrollRegion) scrollRegion.scrollTop = 0;
-            });
-          }}
+          onClick={onToggleCollapse}
         >
           <Icon name={collapsed ? 'chevronRight' : 'chevronLeft'} size={16} />
         </button>
