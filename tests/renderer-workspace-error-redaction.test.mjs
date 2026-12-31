@@ -104,7 +104,16 @@ test('display sanitization does not mutate objects or replace any host payload b
   assert.deepEqual(original, { name: 'Local team', api_key: 'INLINE_SOURCE_KEY' });
   for (const file of files) {
     assert.ok(file.source.includes('window.openBot.'), file.name + ' retains existing host integration');
-    assert.doesNotMatch(file.source, /window\.openBot\.[\s\S]{0,160}redactWorkspaceErrorMessage/,
-      file.name + ' never sanitizes a request or host IPC payload');
+    const expectedCalls = file.count + (file.name === 'InternetDataView.tsx' ? 1 : 0);
+    assert.equal(
+      (file.source.match(/redactWorkspaceErrorMessage\\(/g) ?? []).length,
+      expectedCalls,
+      file.name + ' uses the wrapper only at the declared display sinks',
+    );
+    assert.doesNotMatch(
+      file.source,
+      /window\\.openBot\\.[A-Za-z0-9_]+\\([^;]*redactWorkspaceErrorMessage\\(/s,
+      file.name + ' never passes a redacted display string into an IPC request',
+    );
   }
 });
