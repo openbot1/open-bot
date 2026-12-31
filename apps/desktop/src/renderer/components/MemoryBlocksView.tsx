@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type { BotConfigLike, MemoryBlockView, MemoryConsolidateView } from '../types';
 
 interface Props {
@@ -56,7 +57,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setBlocks(list);
       setConsolidateStatus(status);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.loadError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.loadError')));
     } finally {
       setLoading(false);
     }
@@ -88,7 +89,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNewContent('');
       setNotice(t('memoryBlock.created'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.createError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.createError')));
     }
   };
 
@@ -117,7 +118,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setEditingId('');
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
@@ -133,7 +134,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         setError(t('memoryBlock.deleteError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.deleteError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.deleteError')));
     } finally {
       setConfirmDeleteId('');
     }
@@ -149,7 +150,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(attached ? t('memoryBlock.detachedMsg') : t('memoryBlock.attachedMsg'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
@@ -175,7 +176,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryBlock.sharedMsg'));
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
@@ -191,7 +192,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.saveError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
@@ -202,7 +203,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       const res = await window.openBot.exportMemoryBlocks({ botId: activeBot.id });
       setNotice(t('memoryBlock.exported', { count: res.files.length, dir: res.dir }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.exportError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.exportError')));
     }
   };
 
@@ -220,7 +221,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       );
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.importError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.importError')));
     }
   };
 
@@ -240,7 +241,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       );
       refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('memoryBlock.consolidateError'));
+      setError(redactMemoryErrorMessage(e, t('memoryBlock.consolidateError')));
     }
   };
 
@@ -291,7 +292,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         </button>
       </div>
       {loading && <p className="hint" data-testid="memory-blocks-loading">{t('memoryBlock.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p className="hint" data-testid="memory-blocks-notice">{notice}</p>}
       {!loading && !activeBot && <p className="hint">{t('memoryBlock.noBot')}</p>}
       {activeBot && (
