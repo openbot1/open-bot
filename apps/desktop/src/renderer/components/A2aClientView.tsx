@@ -7,7 +7,7 @@
  * card before saving). The bot's `a2a_send` tool can only call agents
  * on this list — the bot cannot add unknown agents by itself.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { A2aCardVerificationView, A2aSendResultView, TrustedA2aAgentView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -22,6 +22,10 @@ interface Props {
 
 export default function A2aClientView({ onBack }: Props) {
   const t = useT();
+  const formId = useId();
+  const urlInputId = `${formId}-url`;
+  const tokenInputId = `${formId}-token`;
+  const trialMessageInputId = `${formId}-trial-message`;
   const [agents, setAgents] = useState<TrustedA2aAgentView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -188,7 +192,7 @@ export default function A2aClientView({ onBack }: Props) {
       <p>{t('a2a.intro')}</p>
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
           {/* v0.71 (audit): the trusted-agents load had a loading line
               and an error but no retry — leaving the view was the only
               way to reload. */}
@@ -197,11 +201,12 @@ export default function A2aClientView({ onBack }: Props) {
           </button>
         </>
       )}
-      {notice && <p className="notice ok">{notice}</p>}
+      {notice && <p className="notice ok" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
 
       <h3>{t('a2a.trustButton')}</h3>
-      <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.urlLabel')}</label>
+      <label htmlFor={urlInputId} style={{ display: 'block', marginBottom: 4 }}>{t('a2a.urlLabel')}</label>
       <input
+        id={urlInputId}
         type="text"
         value={url}
         onChange={(e) => setUrl(e.target.value)}
@@ -211,8 +216,9 @@ export default function A2aClientView({ onBack }: Props) {
           if (e.key === 'Enter') void trust();
         }}
       />
-      <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.tokenLabel')}</label>
+      <label htmlFor={tokenInputId} style={{ display: 'block', marginBottom: 4 }}>{t('a2a.tokenLabel')}</label>
       <input
+        id={tokenInputId}
         type="password"
         value={token}
         onChange={(e) => setToken(e.target.value)}
@@ -289,8 +295,9 @@ export default function A2aClientView({ onBack }: Props) {
         <div className="card" style={{ marginTop: 16 }}>
           <h3>{t('a2a.sendTitle')}</h3>
           <p style={{ color: 'var(--text-dim)' }}>{selectedUrl}</p>
-          <label style={{ display: 'block', marginBottom: 4 }}>{t('a2a.messageLabel')}</label>
+          <label htmlFor={trialMessageInputId} style={{ display: 'block', marginBottom: 4 }}>{t('a2a.messageLabel')}</label>
           <input
+            id={trialMessageInputId}
             type="text"
             data-testid="a2a-trial-message"
             value={message}
