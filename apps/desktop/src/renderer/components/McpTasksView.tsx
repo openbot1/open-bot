@@ -21,9 +21,14 @@ const ORIGIN_KEYS: Record<NonNullable<McpTaskViewLike['origin']>, string> = {
   'server-directed': 'mcpTasks.origin.serverDirected',
 };
 
+function progressValue(task: McpTaskViewLike): number | null {
+  if (task.progress === undefined || !Number.isFinite(task.progress)) return null;
+  return Math.round(Math.max(0, Math.min(1, task.progress)) * 100);
+}
+
 function formatProgress(task: McpTaskViewLike): string | null {
-  if (task.progress === undefined) return null;
-  return `${Math.round(Math.max(0, Math.min(1, task.progress)) * 100)}%`;
+  const value = progressValue(task);
+  return value === null ? null : `${value}%`;
 }
 
 function isActive(task: McpTaskViewLike): boolean {
@@ -59,6 +64,14 @@ export default function McpTasksView({ onBack }: Props) {
   const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // Keep the live-region node mounted before its message is populated.
+  const [statusMessage, setStatusMessage] = useState('');
+
+  useEffect(() => {
+    setStatusMessage(
+      loading ? t('mcpTasks.loading') : tasks.length === 0 ? t('mcpTasks.empty') : '',
+    );
+  }, [loading, tasks.length, t]);
 
   const refresh = useCallback(async () => {
     if (typeof window.openBot.listMcpTasks !== 'function') {
@@ -118,12 +131,22 @@ export default function McpTasksView({ onBack }: Props) {
         </button>
         <span style={{ color: 'var(--text-dim)' }}>{t('mcpTasks.count', { count: String(tasks.length) })}</span>
       </div>
-      {error !== '' && <p className="error">{error}</p>}
-      {loading ? (
-        <p className="empty">{t('mcpTasks.loading')}</p>
-      ) : tasks.length === 0 ? (
-        <p className="empty">{t('mcpTasks.empty')}</p>
-      ) : (
+      {error !== '' && (
+        <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-tasks-error">
+          {error}
+        </p>
+      )}
+      <p
+        className={statusMessage !== '' ? 'empty' : undefined}
+        style={statusMessage === '' ? { margin: 0 } : undefined}
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="mcp-tasks-status"
+      >
+        {statusMessage}
+      </p>
+      {!loading && tasks.length > 0 && (
         <ul className="task-list">
           {tasks.map((task) => (
             <li key={`${task.workspaceDir}:${task.key}`}>
@@ -138,9 +161,16 @@ export default function McpTasksView({ onBack }: Props) {
                 {t('mcpTasks.pollInterval', { ms: String(task.pollIntervalMs) })}
                 {task.origin !== undefined ? ` · ${t(ORIGIN_KEYS[task.origin])}` : ''}
               </p>
-              {formatProgress(task) !== null && (
+              {progressValue(task) !== null && (
                 <div style={{ marginTop: 8 }}>
                   <div
+                    role="progressbar"
+                    aria-label={task.label}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progressValue(task) ?? 0}
+                    aria-valuetext={`${t('mcpTasks.progress', { percent: `${progressValue(task) ?? 0}%` })}${task.progressMessage ? ` — ${task.progressMessage}` : ''}`}
+                    data-testid={`mcp-task-progress-${task.key}`}
                     style={{
                       height: 8,
                       borderRadius: 4,
@@ -149,9 +179,10 @@ export default function McpTasksView({ onBack }: Props) {
                     }}
                   >
                     <div
+                      aria-hidden="true"
                       style={{
                         height: '100%',
-                        width: formatProgress(task) as string,
+                        width: `${progressValue(task) ?? 0}%`,
                         background: 'var(--accent, #4a90d9)',
                       }}
                     />
