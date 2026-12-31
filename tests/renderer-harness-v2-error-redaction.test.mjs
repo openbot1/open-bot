@@ -26,8 +26,8 @@ const source = readFileSync(
 
 test('all six Harness v2 caught exceptions are sanitized before renderer error state', () => {
   assert.ok(source.includes("import { redactHarnessV2ErrorMessage } from './harnessV2ErrorRedaction';"));
-  assert.equal((source.match(/redactHarnessV2ErrorMessage\\(e, t\\('harness2\\./g) ?? []).length, 6);
-  assert.doesNotMatch(source, /setError\\(e instanceof Error\\s*\\?\\s*e\\.message/);
+  assert.equal((source.match(/redactHarnessV2ErrorMessage\(e, t\('harness2\./g) ?? []).length, 6);
+  assert.doesNotMatch(source, /setError\(e instanceof Error\s*\?\s*e\.message/);
   assert.match(source, /<div className="error-banner" role="alert" aria-live="assertive" aria-atomic="true">/);
 });
 
