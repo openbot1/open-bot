@@ -1724,6 +1724,15 @@ button:focus-visible, a:focus-visible, [tabindex]:focus-visible { outline: 2px s
 .command-palette-header > kbd, .command-palette-footer > kbd { min-width: 22px; padding: 3px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-chat); color: var(--text-dim); font: inherit; font-size: 10px; text-align: center; }
 .command-palette-search { display: flex; align-items: center; gap: 11px; margin: 14px 16px 2px; padding: 0 12px; min-height: 46px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg-chat); color: var(--text-dim); }
 .command-palette-search > span { font-size: 21px; line-height: 1; }
+.command-palette-search > .command-palette-count {
+  flex: 0 0 auto;
+  color: var(--text-dim);
+  font-size: 10px;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
 .command-palette-input { flex: 1; width: 100%; min-width: 0; height: 42px; padding: 0; border: 0 !important; outline: none !important; background: transparent !important; color: var(--text) !important; box-shadow: none !important; font-size: 13px; }
 .command-palette-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus-ring); }
 .command-palette .palette-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-height: 0; max-height: none; margin: 9px 8px 0; padding: 0 7px 12px; overflow-y: auto; scrollbar-gutter: stable; }

@@ -5921,6 +5921,7 @@
   "palette.openToolsDesc": "Xem và bật/tắt tool của bot",
   "palette.placeholder": "Tìm bot, lệnh slash, màn hình…",
   "palette.recent": "Gần đây",
+  "palette.resultCount": "Số kết quả: {count}",
   "palette.runAutomation": "Chạy automation: {name}",
   "palette.runAutomationDesc": "Chạy ngay automation này",
   "palette.switchModel": "Đổi model",
