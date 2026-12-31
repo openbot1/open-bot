@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactFleetPersistedDiagnostic } from './fleetPersistedDiagnosticRedaction';
 
@@ -106,6 +106,7 @@ export interface FleetV19JobQueuePanelProps {
 
 export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps) {
   const t = useT();
+  const deadDetailsId = useId();
   const [view] = useState<FleetV19JobQueuePanelView>(() => props.view ?? demoFleetV19JobQueuePanel());
   const [showDead, setShowDead] = useState(true);
 
@@ -201,46 +202,52 @@ export default function FleetV19JobQueuePanel(props: FleetV19JobQueuePanelProps)
       )}
 
       <h3>
-        <button type="button" className="btn-ghost" onClick={() => setShowDead((v) => !v)}>
+        <button
+          type="button"
+          className="btn-ghost"
+          aria-expanded={showDead}
+          aria-controls={deadDetailsId}
+          onClick={() => setShowDead((v) => !v)}
+        >
           {showDead ? '▾' : '▸'} {t('fleetV19.deadLetter')} ({view.dead})
         </button>
       </h3>
-      {showDead ? (
-        view.deadJobs.length === 0 ? (
-          <p>{t('fleetV19.noDeadJobs')}</p>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Job</th>
-                <th>{t('fleetV19.attempts')}</th>
-                <th>{t('fleetV19.lastError')}</th>
-                <th>{t('fleetV19.requeue')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.deadJobs.map((j) => (
-                <tr key={j.jobId}>
-                  <td>{j.jobId}</td>
-                  <td>
-                    {j.attempts}/{j.maxAttempts}
-                  </td>
-                  <td>{redactFleetPersistedDiagnostic(j.lastError)}</td>
-                  <td>
-                    {props.onRequeueDeadJob ? (
-                      <button type="button" className="btn-ghost" onClick={() => props.onRequeueDeadJob?.(j.jobId)}>
-                        {t('fleetV19.requeue')}
-                      </button>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
+      <div id={deadDetailsId} hidden={!showDead} style={{ display: showDead ? 'block' : 'none' }}>
+        {view.deadJobs.length === 0 ? (
+            <p>{t('fleetV19.noDeadJobs')}</p>
+          ) : (
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Job</th>
+                  <th>{t('fleetV19.attempts')}</th>
+                  <th>{t('fleetV19.lastError')}</th>
+                  <th>{t('fleetV19.requeue')}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )
-      ) : null}
+              </thead>
+              <tbody>
+                {view.deadJobs.map((j) => (
+                  <tr key={j.jobId}>
+                    <td>{j.jobId}</td>
+                    <td>
+                      {j.attempts}/{j.maxAttempts}
+                    </td>
+                    <td>{redactFleetPersistedDiagnostic(j.lastError)}</td>
+                    <td>
+                      {props.onRequeueDeadJob ? (
+                        <button type="button" className="btn-ghost" onClick={() => props.onRequeueDeadJob?.(j.jobId)}>
+                          {t('fleetV19.requeue')}
+                        </button>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+        )}
+      </div>
     </div>
   );
 }
