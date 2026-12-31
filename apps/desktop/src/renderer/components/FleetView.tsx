@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type { FleetCapacityCheckView, FleetStatusView, FleetWorkspaceView } from '../types';
 import FleetV8View from './FleetV8View';
 import FleetV11HealthView from './FleetV11HealthView';
@@ -57,6 +57,10 @@ interface Props {
 
 export default function FleetView({ onBack }: Props) {
   const t = useT();
+  const disclosureBaseId = useId();
+  const v8RegionId = `${disclosureBaseId}-v8-dashboard`;
+  const v11HealthRegionId = `${disclosureBaseId}-v11-health`;
+  const v11RolloutRegionId = `${disclosureBaseId}-v11-rollout`;
   const [fleet, setFleet] = useState<FleetStatusView[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -243,18 +247,24 @@ export default function FleetView({ onBack }: Props) {
       </button>
       <h2>{t('fleet.title')}</h2>
       <p>{t('fleet.description')}</p>
-      <button type="button" onClick={() => setShowV8((v) => !v)}>
+      <button type="button" aria-expanded={showV8} aria-controls={v8RegionId} onClick={() => setShowV8((v) => !v)}>
         {showV8 ? t('fleetV8.hideDashboard') : t('fleetV8.showDashboard')}
       </button>
-      {showV8 && <FleetV8View />}
-      <button type="button" onClick={() => setShowV11Health((v) => !v)}>
+      <div id={v8RegionId} hidden={!showV8} style={{ display: showV8 ? 'block' : 'none' }}>
+        {showV8 ? <FleetV8View /> : null}
+      </div>
+      <button type="button" aria-expanded={showV11Health} aria-controls={v11HealthRegionId} onClick={() => setShowV11Health((v) => !v)}>
         {showV11Health ? t('fleetV11.hideHealth') : t('fleetV11.showHealth')}
       </button>
-      {showV11Health && <FleetV11HealthView />}
-      <button type="button" onClick={() => setShowV11Rollout((v) => !v)}>
+      <div id={v11HealthRegionId} hidden={!showV11Health} style={{ display: showV11Health ? 'block' : 'none' }}>
+        {showV11Health ? <FleetV11HealthView /> : null}
+      </div>
+      <button type="button" aria-expanded={showV11Rollout} aria-controls={v11RolloutRegionId} onClick={() => setShowV11Rollout((v) => !v)}>
         {showV11Rollout ? t('fleetV11.hideRollout') : t('fleetV11.showRollout')}
       </button>
-      {showV11Rollout && <FleetV11RolloutView />}
+      <div id={v11RolloutRegionId} hidden={!showV11Rollout} style={{ display: showV11Rollout ? 'block' : 'none' }}>
+        {showV11Rollout ? <FleetV11RolloutView /> : null}
+      </div>
 
       {error && (
         <p role="alert" aria-live="assertive" aria-atomic="true">
