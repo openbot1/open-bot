@@ -12,6 +12,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
   BenchmarkReportView,
   BotConfigLike,
@@ -125,7 +126,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       }
       setConflicts(conflictsRes.conflicts ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     } finally {
       setLoading(false);
     }
@@ -148,7 +149,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.searchMemoryNotes({ botId, query: query.trim() });
       setSearchHits(result.hits);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -174,7 +175,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       );
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -188,7 +189,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const detail = await window.openBot.getMemoryNote({ botId, noteId: id, includeVersions: true });
       setSelected(detail);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -199,7 +200,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.suggestMemoryNoteLinks({ botId, noteId: selectedId });
       setSuggestions(result.suggestions);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -212,7 +213,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await doSelect(selectedId);
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -234,7 +235,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await doSelect(selectedId);
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -251,7 +252,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       }
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -262,7 +263,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await window.openBot.restoreMemoryNote({ botId, noteId: id });
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -274,7 +275,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('notes.revisitOk'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -285,7 +286,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       await window.openBot.reviewMemoryNoteConflicts({ botId, action: 'dismiss', id });
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -301,7 +302,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setGraph(g);
       setShowGraph(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -317,7 +318,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setTimeline(res.events);
       setShowTimeline(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -328,7 +329,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       const result = await window.openBot.runMemoryNotesBenchmark({ seed: 10101, personas: 10, topK: 10 });
       if ('metrics' in result) setBenchmark(result);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     } finally {
       setBenchRunning(false);
     }
@@ -342,7 +343,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('notes.imported'));
       await reload();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('notes.loadError'));
+      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -379,7 +380,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
           {stats.pendingConflicts > 0 ? ` · ${t('notes.conflicts')}: ${stats.pendingConflicts}` : ''}
         </p>
       )}
-      {error && <p className="error" role="alert">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p className="hint" role="status">{notice}</p>}
       {!activeBot && <p className="hint">{t('notes.noBot')}</p>}
       {loading && <p className="hint">{t('notes.loading')}</p>}
