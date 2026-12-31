@@ -180,6 +180,9 @@ test('console: role changes append audit events with from/to detail', () => {
   assert.equal(events[0].detail?.to, 'operator');
   assert.equal(events[0].detail?.phase, 'applied');
   assert.equal(typeof events[0].detail?.operationId, 'string');
+  assert.match(String(events[0].detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(events[0].detail?.nextStateSha256), /^[a-f0-9]{64}$/);
+  assert.notEqual(events[0].detail?.previousStateSha256, events[0].detail?.nextStateSha256);
 });
 
 // --- bot overview ----------------------------------------------------------
@@ -281,6 +284,10 @@ test('console: failure to append applied event restores the prior directory and 
   const events = listFleetAuditEvents(dir);
   assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.rolled-back']);
   assert.equal(events.at(-1)?.detail?.operationId, events.at(-2)?.detail?.operationId);
+  assert.equal(events.at(-1)?.detail?.previousStateSha256, events.at(-2)?.detail?.previousStateSha256);
+  assert.equal(events.at(-1)?.detail?.nextStateSha256, events.at(-2)?.detail?.nextStateSha256);
+  assert.match(String(events.at(-2)?.detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(events.at(-2)?.detail?.nextStateSha256), /^[a-f0-9]{64}$/);
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
 });
 
@@ -310,3 +317,53 @@ test('console: state-save failure after durable intent writes a failed resolutio
   assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.failed']);
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
 });
+
+
+test('console: failed rollback leaves a durable needs-recovery intent with before/after digests', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
+  const usersPath = path.join(dir, 'fleet-users.json');
+  const beforeUsers = fs.readFileSync(usersPath);
+  const originalAppend = fsDefault.appendFileSync;
+  const originalRename = fsDefault.renameSync;
+  let appendCount = 0;
+  let renameCount = 0;
+
+  try {
+    fsDefault.appendFileSync = (...args) => {
+      appendCount += 1;
+      if (appendCount === 2) throw new Error('injected applied-event append failure');
+      return originalAppend(...args);
+    };
+    fsDefault.renameSync = (source, destination) => {
+      if (String(destination) === usersPath) {
+        renameCount += 1;
+        if (renameCount === 2) throw new Error('injected rollback rename failure');
+      }
+      return originalRename(source, destination);
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () => fleetConsole.addUser({ userId: 'carol', role: 'viewer' }, 'admin'),
+      /manual reconciliation is required/,
+    );
+  } finally {
+    fsDefault.appendFileSync = originalAppend;
+    fsDefault.renameSync = originalRename;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(fleetConsole.getUser('carol')?.role, 'viewer', 'failed rollback leaves the after snapshot applied');
+  assert.notDeepEqual(fs.readFileSync(usersPath), beforeUsers, 'the failed rollback does not claim the previous snapshot was restored');
+  const events = listFleetAuditEvents(dir);
+  assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.needs-recovery']);
+  const [intent, resolution] = events.slice(-2);
+  assert.equal(intent.detail?.operationId, resolution.detail?.operationId);
+  assert.equal(intent.detail?.previousStateSha256, resolution.detail?.previousStateSha256);
+  assert.equal(intent.detail?.nextStateSha256, resolution.detail?.nextStateSha256);
+  assert.match(String(intent.detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(intent.detail?.nextStateSha256), /^[a-f0-9]{64}$/);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
+});
+

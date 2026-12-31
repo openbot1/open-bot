@@ -25,7 +25,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFleetAuditEvent } from './audit';
 import type { FleetStatusView } from './types';
 
@@ -189,14 +189,24 @@ export function loadFleetConsoleUsers(rootDir: string): FleetConsoleUser[] {
   });
 }
 
+/** Serialize the canonical validated user snapshot used by disk and recovery hashes. */
+function serializeFleetConsoleUsers(users: FleetConsoleUser[]): string {
+  const valid = users.map((u) => validateFleetConsoleUser(u));
+  return `${JSON.stringify(valid, null, 2)}\n`;
+}
+
+function fleetConsoleUsersSha256(users: FleetConsoleUser[]): string {
+  return createHash('sha256').update(serializeFleetConsoleUsers(users), 'utf8').digest('hex');
+}
+
 /** Save the console user directory (atomic tmp + rename, mode 0600). */
 export function saveFleetConsoleUsers(rootDir: string, users: FleetConsoleUser[]): void {
-  const valid = users.map((u) => validateFleetConsoleUser(u));
+  const serialized = serializeFleetConsoleUsers(users);
   const filePath = getFleetConsoleUsersPath(rootDir);
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}`;
   try {
-    fs.writeFileSync(tmp, `${JSON.stringify(valid, null, 2)}\n`, 'utf8');
+    fs.writeFileSync(tmp, serialized, 'utf8');
     try {
       fs.chmodSync(tmp, 0o600);
     } catch {
@@ -254,15 +264,25 @@ function commitFleetConsoleUsersChange<T>(
   audit: FleetConsoleMutationAuditInput,
 ): T {
   const operationId = randomUUID();
+  const mutationAudit: FleetConsoleMutationAuditInput = {
+    ...audit,
+    detail: {
+      ...(audit.detail ?? {}),
+      previousStateSha256: fleetConsoleUsersSha256(previous),
+      nextStateSha256: fleetConsoleUsersSha256(next),
+    },
+  };
 
+  // Unresolved intents carry before/after hashes so an operator can reconcile
+  // the current file after a crash between atomic rename and audit resolution.
   // Fail closed before changing fleet-users.json if audit storage is unavailable.
-  appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'intent');
+  appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'intent');
 
   try {
     saveFleetConsoleUsers(rootDir, next);
   } catch (stateError) {
     try {
-      appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'failed');
+      appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'failed');
     } catch {
       // The durable intent still records the requested operation; state was not replaced.
     }
@@ -270,13 +290,13 @@ function commitFleetConsoleUsersChange<T>(
   }
 
   try {
-    appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'applied');
+    appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'applied');
   } catch {
     try {
       saveFleetConsoleUsers(rootDir, previous);
     } catch {
       try {
-        appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'needs-recovery');
+        appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'needs-recovery');
       } catch {
         // The initial intent remains durable and carries the operation id.
       }
@@ -286,7 +306,7 @@ function commitFleetConsoleUsersChange<T>(
     }
 
     try {
-      appendFleetConsoleMutationPhase(rootDir, audit, operationId, 'rolled-back');
+      appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'rolled-back');
     } catch {
       // State is restored. The initial durable intent remains visible for reconciliation.
     }
