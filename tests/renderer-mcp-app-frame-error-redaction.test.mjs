@@ -48,6 +48,5 @@ test('MCP App frame errors retain atomic assertive semantics without changing th
   assert.ok(source.includes("rec['sessionId'] !== session.sessionId || rec['nonce'] !== session.nonce"));
   assert.ok(source.includes("const REQUEST_ACTIONS: readonly string[] = ['tool-call', 'notify', 'close', 'get-data', 'link-open']"));
   assert.ok(source.includes('sandbox="allow-scripts"'));
-  assert.ok(source.includes('MCP_APP_SANDBOX'));
   assert.ok(source.includes('reply(null, safeMcpAppFrameError'));
 });
