@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { redactVoiceSessionErrorMessage } from './voiceSessionErrorRedaction';
 import VoicePanelV11 from './VoicePanelV11';
 import {
   filterTranscriptV7Lines,
@@ -150,7 +151,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         selectSession(rows.length > 0 ? rows[0]!.id : '');
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.loadError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.loadError')));
     } finally {
       setLoading(false);
     }
@@ -257,14 +258,14 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         connect: newConnect,
       });
       if (!res.ok) {
-        setError(res.error ?? t('voice.v7.createError'));
+        setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.createError')));
         return;
       }
       setNotice(t('voice.v7.created', { id: res.sessionId ?? id }));
       selectSession(res.sessionId ?? id);
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.createError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.createError')));
     }
   };
 
@@ -274,11 +275,11 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     setError('');
     try {
       const res = await api.voiceV7Connect({ id });
-      if (!res.ok) setError(res.error ?? t('voice.v7.connectError'));
+      if (!res.ok) setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.connectError')));
       else setNotice(t('voice.v7.connected', { id }));
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.connectError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.connectError')));
     }
   };
 
@@ -288,11 +289,11 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     setError('');
     try {
       const res = await api.voiceV7Stop({ id });
-      if (!res.ok) setError(res.error ?? t('voice.v7.stopError'));
+      if (!res.ok) setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.stopError')));
       else setNotice(t('voice.v7.stopped', { id }));
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.stopError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.stopError')));
     }
   };
 
@@ -302,7 +303,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     setError('');
     try {
       const res = await api.voiceV7Delete({ id });
-      if (!res.ok) setError(res.error ?? t('voice.v7.deleteError'));
+      if (!res.ok) setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.deleteError')));
       else {
         setNotice(t('voice.v7.deleted', { id }));
         if (selectedIdRef.current === id) {
@@ -312,7 +313,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       }
       await loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.deleteError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.deleteError')));
     }
   };
 
@@ -328,7 +329,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
         ...(simulateReply.trim() ? { modelReply: simulateReply.trim() } : {}),
       });
       if (!res.ok) {
-        setError(res.error ?? t('voice.v7.simulateError'));
+        setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.simulateError')));
         return;
       }
       if (res.simulated === false) {
@@ -339,7 +340,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       setNotice(t('voice.v7.simulated', { id }));
       await loadTranscript();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('voice.v7.simulateError'));
+      setError(redactVoiceSessionErrorMessage(e, t('voice.v7.simulateError')));
     }
   };
 
@@ -356,7 +357,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       const res = await api.voiceV7BargeIn({ id, action });
       if (!isCurrent()) return;
       if (!res.ok) {
-        setError(res.error ?? t('voice.v7.bargeInError'));
+        setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.bargeInError')));
         return;
       }
       if (action === 'interrupt') {
@@ -374,7 +375,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       await loadTranscript();
       if (isCurrent()) await loadList();
     } catch (e) {
-      if (isCurrent()) setError(e instanceof Error ? e.message : t('voice.v7.bargeInError'));
+      if (isCurrent()) setError(redactVoiceSessionErrorMessage(e, t('voice.v7.bargeInError')));
     }
   };
 
@@ -390,14 +391,14 @@ export default function VoiceSessionPanel({ onBack }: Props) {
     try {
       const res = await api.voiceV7Vad({ id, action: 'config', preset });
       if (!isCurrent()) return;
-      if (!res.ok) setError(res.error ?? t('voice.v7.vadError'));
+      if (!res.ok) setError(redactVoiceSessionErrorMessage(res.error, t('voice.v7.vadError')));
       else {
         setNewPreset(preset);
         setVad(toVoiceV7VadView(res));
         setNotice(t('voice.v7.vadPresetSet', { preset }));
       }
     } catch (e) {
-      if (isCurrent()) setError(e instanceof Error ? e.message : t('voice.v7.vadError'));
+      if (isCurrent()) setError(redactVoiceSessionErrorMessage(e, t('voice.v7.vadError')));
     }
   };
 
@@ -425,7 +426,7 @@ export default function VoiceSessionPanel({ onBack }: Props) {
       </button>
       {showV11Panel && <VoicePanelV11 />}
       {loading && <p className="hint">{t('voice.v7.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p className="hint" data-testid="voice-v7-notice">{notice}</p>}
 
       <h3>{t('voice.v7.createTitle')}</h3>
