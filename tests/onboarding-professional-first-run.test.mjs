@@ -49,6 +49,8 @@ test('creation actions preserve callback wiring and announce busy or error state
   assert.match(source, /onClick=\{onCreateSample\}/);
   assert.match(source, /onClick=\{onCreateBot\}/);
   assert.match(source, /onClick=\{onDismiss\}/);
+  assert.match(source, /className="row onboarding-actions-primary"/, 'retain the current shared row hook used by existing workspace acceptance tests');
+  assert.match(source, /className="btn onboarding-create-sample"/, 'the sample action remains a primary shared button');
   const createOwnStart = source.indexOf('className="btn secondary onboarding-create-own"');
   const createOwnEnd = source.indexOf('>', createOwnStart);
   assert.ok(source.slice(createOwnStart, createOwnEnd).includes('disabled={creatingSample}'), 'creating a sample must prevent starting a second bot-creation flow');

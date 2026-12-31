@@ -98,7 +98,7 @@ export default function OnboardingView({
           )}
 
           <footer className="onboarding-actions">
-            <div className="onboarding-actions-primary">
+            <div className="row onboarding-actions-primary">
               <button
                 type="button"
                 className="btn onboarding-create-sample"
