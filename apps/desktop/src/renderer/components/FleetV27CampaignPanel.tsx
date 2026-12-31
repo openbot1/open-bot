@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -101,6 +101,7 @@ export function demoFleetV27CampaignPanel(): FleetV27CampaignPanelView {
 
 export default function FleetV27CampaignPanel({ panel }: { panel?: FleetV27CampaignPanelView }) {
   const t = useT();
+  const disclosureBaseId = useId();
   const view = useMemo(() => panel ?? demoFleetV27CampaignPanel(), [panel]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -118,12 +119,19 @@ export default function FleetV27CampaignPanel({ panel }: { panel?: FleetV27Campa
         <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{t('fleet.v27.noCampaigns')}</p>
       ) : (
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {view.campaigns.map((row) => (
+          {view.campaigns.map((row) => {
+            const isExpandable = row.latestAggregate !== null;
+            const isOpen = isExpandable && expandedId === row.id;
+            const detailsId = `${disclosureBaseId}-campaign-${encodeURIComponent(row.id)}`;
+            return (
             <li key={row.id} style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
               <button
                 type="button"
-                onClick={() => setExpandedId(expandedId === row.id ? null : row.id)}
-                style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}
+                onClick={() => setExpandedId(isOpen ? null : row.id)}
+                disabled={!isExpandable}
+                aria-expanded={isOpen}
+                aria-controls={detailsId}
+                style={{ all: 'unset', cursor: isExpandable ? 'pointer' : 'not-allowed', display: 'block', width: '100%', opacity: isExpandable ? 1 : 0.7 }}
               >
                 <strong>{row.name}</strong>
                 <span style={{ display: 'block', fontSize: 13, opacity: 0.85 }}>{row.summary}</span>
@@ -132,7 +140,8 @@ export default function FleetV27CampaignPanel({ panel }: { panel?: FleetV27Campa
                   {row.tags.length > 0 ? ` · ${row.tags.join(', ')}` : ''}
                 </span>
               </button>
-              {expandedId === row.id && row.latestAggregate ? (
+              <div id={detailsId} hidden={!isOpen} style={{ display: isOpen ? 'block' : 'none' }}>
+                {row.latestAggregate ? (
                 <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 12px', fontSize: 13 }}>
                   <dt>{t('fleet.v27.latestRun')}</dt><dd style={{ margin: 0 }}>{row.latestRunId ?? '—'}</dd>
                   <dt>{t('fleet.v27.status')}</dt><dd style={{ margin: 0 }}>{row.latestStatus ? t(`fleet.v27.status.${row.latestStatus}`) : '—'}</dd>
@@ -145,9 +154,11 @@ export default function FleetV27CampaignPanel({ panel }: { panel?: FleetV27Campa
                   <dt>{t('fleet.v27.running')}</dt><dd style={{ margin: 0 }}>{row.latestAggregate.running}</dd>
                   <dt>{t('fleet.v27.queued')}</dt><dd style={{ margin: 0 }}>{row.latestAggregate.queued}</dd>
                 </dl>
-              ) : null}
+                ) : null}
+              </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 
