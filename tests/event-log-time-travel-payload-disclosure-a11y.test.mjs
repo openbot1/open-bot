@@ -12,6 +12,7 @@ test('Event Log time-travel payload disclosure exposes its state and persistent 
   assert.ok(source.includes('const payloadDisclosureBaseId = useId();'));
   assert.ok(source.includes('const payloadId = `${payloadDisclosureBaseId}-payload-${i}`;'));
   assert.ok(source.includes('aria-expanded={isOpen}'));
+  assert.ok(source.includes('aria-label={`${isOpen ? t(\'eventLogTravel.hidePayload\') : t(\'eventLogTravel.showPayload\')}: ${String(redactToolEventValue(timeTravelStepLabel(entry)))}`}'));
   assert.ok(source.includes('aria-controls={payloadId}'));
   assert.ok(source.includes('id={payloadId}'));
   assert.ok(source.includes('hidden={!isOpen}'));
