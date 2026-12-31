@@ -63,6 +63,8 @@ test('unknown failures fall back and evaluation input data is never mutated', ()
   const display = redactDisplayValue(recordedRun);
   assert.deepEqual(display, { runId: 'local-run', output: REDACTED_DISPLAY_VALUE });
   assert.equal(recordedRun.output, 'api_key=INLINE_RECORDED_OUTPUT');
-  assert.ok(source.includes('window.openBot.scoreEvalCase('));
-  assert.ok(source.includes('window.openBot.runEvalSuite('));
+  assert.ok(source.includes("callOpenBot<EvalSuiteView[]>('evals:list', 'listEvalSuites')"));
+  assert.ok(source.includes("callOpenBot<EvalSuiteView>('evals:create-suite', 'createEvalSuite'"));
+  assert.ok(source.includes("callOpenBot<import('../types').EvalCaseView>('evals:add-case', 'addEvalCase'"));
+  assert.ok(source.includes("callOpenBot<EvalSuiteReportView>('evals:run-suite', 'runEvalSuite'"));
 });
