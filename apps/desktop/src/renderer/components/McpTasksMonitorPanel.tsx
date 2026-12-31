@@ -257,8 +257,8 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                 </div>
                 <div
                   id={detailsId}
-                  hidden={!expanded}
-                  style={{ display: expanded ? 'block' : 'none' }}
+                  hidden={!expanded || task.status !== 'completed' || task.result === undefined}
+                  style={{ display: expanded && task.status === 'completed' && task.result !== undefined ? 'block' : 'none' }}
                 >
                   {expanded && task.status === 'completed' && task.result !== undefined ? (
                     <pre
