@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { BotConfigLike, ServiceAccountView, TeamBundleView, TeamConfigLike, TeamImportConflictView, TeamImportSummaryView, TeamRoleLike } from '../types';
 import { useT } from '../i18n/useT';
+import { safeTeamErrorMessage } from './teamErrorRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import { useModalFocus } from './useModalFocus';
 
@@ -167,7 +168,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setTeam(teamConfig);
       setSharedBotIds(shared);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setLoading(false);
     }
@@ -233,7 +234,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setNewRole('member');
       setNotice(t('team.addedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setBusy(null);
     }
@@ -257,7 +258,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.removedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setBusy(null);
     }
@@ -272,7 +273,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.roleChangedOk', { name: userId }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setBusy(null);
     }
@@ -287,7 +288,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.sharedOk', { name: bot.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setBusy(null);
     }
@@ -302,7 +303,7 @@ export default function TeamView({ bots, onBack }: Props) {
       applyTeam(next);
       setNotice(t('team.unsharedOk', { name: bot.name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.loadError'));
+      setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
       setBusy(null);
     }
@@ -358,12 +359,12 @@ export default function TeamView({ bots, onBack }: Props) {
         msg += ` ${t('team.importWebhooksDisabled', { count: String(r.webhookDisabled) })}`;
       }
       if (res.failures.length > 0) {
-        setError(res.failures.join('\n'));
+        setError(safeTeamErrorMessage(res.failures.join('\n'), t('team.importError', { error: t('team.loadError') })));
       }
       setNotice(msg);
       await load();
     } catch (e) {
-      setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
       setBusy(null);
     }
@@ -383,7 +384,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setImportPending({ summary: res.summary, conflicts: res.conflicts, bundle: res.bundle });
       }
     } catch (e) {
-      setError(t('team.importError', { error: e instanceof Error ? e.message : t('team.loadError') }));
+      setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
       setBusy(null);
     }
@@ -418,7 +419,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setError(t('team.workspaceSaveError'));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.workspaceSaveError'));
+      setError(safeTeamErrorMessage(e, t('team.workspaceSaveError')));
     } finally {
       setBusy(null);
     }
@@ -452,7 +453,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setSaScope('run');
       setNotice(t('team.serviceAccountCreatedOk', { name }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
     } finally {
       setBusy(null);
     }
@@ -483,7 +484,7 @@ export default function TeamView({ bots, onBack }: Props) {
         setNotice(t('team.serviceAccountDeletedOk', { name: account.name }));
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('team.serviceAccountCreateError'));
+      setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
     } finally {
       setBusy(null);
     }
@@ -508,7 +509,7 @@ export default function TeamView({ bots, onBack }: Props) {
       <p className="hint">{t('team.localNote')}</p>
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
           {/* v0.71 (audit): the team load had a loading line and an
               error but no retry — leaving the view was the only way to
               reload. */}
@@ -577,7 +578,7 @@ export default function TeamView({ bots, onBack }: Props) {
       <section className="card">
         <h3>{t('team.serviceAccountTitle')}</h3>
         <p className="hint">{t('team.serviceAccountIntro')}</p>
-        {noStorage && <p className="error">{t('team.serviceAccountNoStorageWarning')}</p>}
+        {noStorage && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{t('team.serviceAccountNoStorageWarning')}</p>}
         {serviceAccounts.length === 0 && <p className="empty">{t('team.serviceAccountEmpty')}</p>}
         {serviceAccounts.map((account) => (
           <div key={account.id} className="card">
@@ -629,7 +630,7 @@ export default function TeamView({ bots, onBack }: Props) {
             ))}
           </select>
         </div>
-        {saFormError && <p className="error">{saFormError}</p>}
+        {saFormError && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{saFormError}</p>}
         <button className="btn" disabled={busy === 'sa-create'} onClick={() => void createServiceAccount()}>
           {t('team.serviceAccountCreate')}
         </button>
@@ -694,7 +695,7 @@ export default function TeamView({ bots, onBack }: Props) {
             ))}
           </select>
         </div>
-        {formError && <p className="error">{formError}</p>}
+        {formError && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{formError}</p>}
         <button className="btn" disabled={busy === 'add'} onClick={() => void addMember()}>
           {t('team.addButton')}
         </button>
