@@ -61,6 +61,10 @@ function formatTime(at: number): string {
   });
 }
 
+function timelineDetailRegionId(eventId: string): string {
+  return `memory-timeline-detail-${encodeURIComponent(eventId)}`;
+}
+
 export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) {
   const t = useT();
   const [events, setEvents] = useState<TimelineEvent[]>([]);
@@ -154,7 +158,6 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
 
   const filtered = filterTimelineEvents(events, { tiers, query });
   const groups = groupEventsByDay(filtered);
-  const selected = selectedId ? events.find((e) => e.id === selectedId) ?? null : null;
 
   return (
     <div data-testid="memory-timeline-view">
@@ -232,74 +235,85 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
             <section key={group.day}>
               <h3>{group.day}</h3>
               <ul>
-                {group.events.map((event) => (
-                  <li key={event.id}>
-                    <button
-                      type="button"
-                      className="btn secondary"
-                      onClick={() => setSelectedId(event.id === selectedId ? null : event.id)}
-                      data-testid={`memory-timeline-event-${event.id}`}
-                      style={{ textAlign: 'left', width: '100%' }}
-                      aria-expanded={event.id === selectedId}
-                    >
-                      <span className="hint">{formatTime(event.at)}</span>{' '}
-                      <strong>{event.title}</strong>{' '}
-                      <span className="hint">
-                        · {t(KIND_KEYS[event.kind])} · {t(TIER_KEYS[event.tier])}
-                        {event.version !== undefined
-                          ? ` · ${t('memory.timeline.version', { version: event.version })}`
-                          : ''}
-                      </span>
-                      <br />
-                      <span className="hint">{event.detail}</span>
-                    </button>
-                    {selected?.id === event.id && (
-                      <div
-                        className="card"
-                        data-testid="memory-timeline-detail"
-                        style={{ marginTop: 6, padding: 10 }}
+                {group.events.map((event) => {
+                  const isSelected = event.id === selectedId;
+                  const detailId = timelineDetailRegionId(event.id);
+                  return (
+                    <li key={event.id}>
+                      <button
+                        type="button"
+                        className="btn secondary"
+                        onClick={() => setSelectedId(isSelected ? null : event.id)}
+                        data-testid={`memory-timeline-event-${event.id}`}
+                        style={{ textAlign: 'left', width: '100%' }}
+                        aria-expanded={isSelected}
+                        aria-controls={detailId}
                       >
-                        <div className="row" style={{ justifyContent: 'space-between' }}>
-                          <strong>{t('memory.timeline.detailTitle')}</strong>
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => setSelectedId(null)}
+                        <span className="hint">{formatTime(event.at)}</span>{' '}
+                        <strong>{event.title}</strong>{' '}
+                        <span className="hint">
+                          · {t(KIND_KEYS[event.kind])} · {t(TIER_KEYS[event.tier])}
+                          {event.version !== undefined
+                            ? ` · ${t('memory.timeline.version', { version: event.version })}`
+                            : ''}
+                        </span>
+                        <br />
+                        <span className="hint">{event.detail}</span>
+                      </button>
+                      <div
+                        id={detailId}
+                        hidden={!isSelected}
+                        style={{ display: isSelected ? 'block' : 'none' }}
+                      >
+                        {isSelected ? (
+                          <div
+                            className="card"
+                            data-testid="memory-timeline-detail"
+                            style={{ marginTop: 6, padding: 10 }}
                           >
-                            {t('memory.timeline.closeDetail')}
-                          </button>
-                        </div>
-                        {selected.kind === 'consolidation' && selected.run ? (
-                          <p>
-                            {t('memory.timeline.consolidationSummary', {
-                              merged: selected.run.duplicatesMerged,
-                              superseded: selected.run.losersSuperseded,
-                              swept: selected.run.expiredSwept,
-                              promoted: selected.run.dreamPromoted,
-                              before: selected.run.scoreBefore,
-                              after: selected.run.scoreAfter,
-                            })}
-                          </p>
-                        ) : (
-                          <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                            {selected.content || '—'}
-                          </p>
-                        )}
-                        {selected.kind === 'block-version' && (
-                          <button
-                            type="button"
-                            className="btn secondary"
-                            onClick={() => void restoreVersion(selected)}
-                            disabled={restoring}
-                            data-testid="memory-timeline-restore"
-                          >
-                            {restoring ? t('memory.timeline.restoring') : t('memory.timeline.restoreVersion')}
-                          </button>
-                        )}
+                            <div className="row" style={{ justifyContent: 'space-between' }}>
+                              <strong>{t('memory.timeline.detailTitle')}</strong>
+                              <button
+                                type="button"
+                                className="btn secondary"
+                                onClick={() => setSelectedId(null)}
+                              >
+                                {t('memory.timeline.closeDetail')}
+                              </button>
+                            </div>
+                            {event.kind === 'consolidation' && event.run ? (
+                              <p>
+                                {t('memory.timeline.consolidationSummary', {
+                                  merged: event.run.duplicatesMerged,
+                                  superseded: event.run.losersSuperseded,
+                                  swept: event.run.expiredSwept,
+                                  promoted: event.run.dreamPromoted,
+                                  before: event.run.scoreBefore,
+                                  after: event.run.scoreAfter,
+                                })}
+                              </p>
+                            ) : (
+                              <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                {event.content || '—'}
+                              </p>
+                            )}
+                            {event.kind === 'block-version' && (
+                              <button
+                                type="button"
+                                className="btn secondary"
+                                onClick={() => void restoreVersion(event)}
+                                disabled={restoring}
+                                data-testid="memory-timeline-restore"
+                              >
+                                {restoring ? t('memory.timeline.restoring') : t('memory.timeline.restoreVersion')}
+                              </button>
+                            )}
+                          </div>
+                        ) : null}
                       </div>
-                    )}
-                  </li>
-                ))}
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}

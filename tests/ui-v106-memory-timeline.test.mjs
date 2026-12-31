@@ -212,6 +212,23 @@ test('timeline tab wired into MemoryView + view has the expected data-testids', 
   assert.ok(view.includes('`memory-timeline-tier-${tier}`'), 'MemoryTimelineView thiếu testid tier template');
 });
 
+test('timeline event disclosure controls a persistent detail region', () => {
+  const view = read(['apps', 'desktop', 'src', 'renderer', 'components', 'MemoryTimelineView.tsx']);
+  assert.ok(view.includes('function timelineDetailRegionId(eventId: string): string'));
+  assert.ok(view.includes('aria-expanded={isSelected}'));
+  assert.ok(view.includes('aria-controls={detailId}'));
+  assert.ok(view.includes('id={detailId}'));
+  assert.ok(view.includes('hidden={!isSelected}'));
+  assert.ok(view.includes('{isSelected ? ('));
+  assert.ok(view.includes(') : null}'), 'full detail content only mounts for the selected event');
+  assert.ok(view.includes("style={{ display: isSelected ? 'block' : 'none' }}"));
+  assert.ok(!view.includes('{selected?.id === event.id && ('));
+  assert.ok(view.includes('data-testid="memory-timeline-detail"'));
+  assert.ok(view.includes('data-testid="memory-timeline-restore"'));
+  assert.ok(view.includes("event.kind === 'consolidation' && event.run"));
+  assert.ok(view.includes('onClick={() => void restoreVersion(event)}'));
+});
+
 test('IPC the timeline needs exists in main + preload + global.d.ts (no new backend)', () => {
   const main = read(['apps', 'desktop', 'src', 'main', 'main.ts']);
   const preload = read(['apps', 'desktop', 'src', 'main', 'preload.ts']);
