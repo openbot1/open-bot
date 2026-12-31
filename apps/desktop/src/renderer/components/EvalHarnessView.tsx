@@ -7,6 +7,7 @@ import type {
   RunLogMetaView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactEvalHarnessErrorMessage } from './evalHarnessErrorRedaction';
 import { redactRunReplayValue } from './runReplayRedaction';
 import { evalRunOptionStatus, evalRunOptionTitle } from './evalRunOptionPresentation';
 
@@ -66,7 +67,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       }
       if (runList) setRuns(runList);
     } catch (err) {
-      setError((err as Error).message || t('evalHarness.loadError'));
+      setError(redactEvalHarnessErrorMessage(err, t('evalHarness.loadError')));
     } finally {
       setLoading(false);
     }
@@ -93,7 +94,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       setNewSuiteName('');
       setNotice(t('evalHarness.suiteCreated'));
     } catch (err) {
-      setError((err as Error).message || t('evalHarness.createError'));
+      setError(redactEvalHarnessErrorMessage(err, t('evalHarness.createError')));
     } finally {
       setBusy(false);
     }
@@ -146,7 +147,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       setChecks([]);
       setNotice(t('evalHarness.caseCreated'));
     } catch (err) {
-      setError((err as Error).message || t('evalHarness.createError'));
+      setError(redactEvalHarnessErrorMessage(err, t('evalHarness.createError')));
     } finally {
       setBusy(false);
     }
@@ -165,7 +166,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       if (!result) throw new Error(t('evalHarness.runError'));
       setReport(result);
     } catch (err) {
-      setError((err as Error).message || t('evalHarness.runError'));
+      setError(redactEvalHarnessErrorMessage(err, t('evalHarness.runError')));
     } finally {
       setBusy(false);
     }
@@ -195,7 +196,7 @@ export default function EvalHarnessView({ onBack }: Props) {
       <p style={{ color: '#666', marginTop: 4 }}>{t('evalHarness.subtitle')}</p>
 
       {loading && <p>{t('marketplace.loading')}</p>}
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
+      {error && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p style={{ color: '#080' }}>{notice}</p>}
 
       {!loading && !error && (
