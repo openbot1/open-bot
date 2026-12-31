@@ -196,7 +196,36 @@ export default function BotForm({ initial, onSave, onCancel, onOpenEngines, open
                 aria-label={c}
                 aria-checked={color === c}
                 role="radio"
+                tabIndex={color === c ? 0 : -1}
                 onClick={() => setColor(c)}
+                onKeyDown={(event) => {
+                  const currentIndex = BOT_COLORS.indexOf(c);
+                  let nextIndex: number;
+                  switch (event.key) {
+                    case 'ArrowRight':
+                    case 'ArrowDown':
+                      nextIndex = (currentIndex + 1) % BOT_COLORS.length;
+                      break;
+                    case 'ArrowLeft':
+                    case 'ArrowUp':
+                      nextIndex = (currentIndex - 1 + BOT_COLORS.length) % BOT_COLORS.length;
+                      break;
+                    case 'Home':
+                      nextIndex = 0;
+                      break;
+                    case 'End':
+                      nextIndex = BOT_COLORS.length - 1;
+                      break;
+                    default:
+                      return;
+                  }
+                  event.preventDefault();
+                  const nextColor = BOT_COLORS[nextIndex];
+                  if (!nextColor) return;
+                  setColor(nextColor);
+                  const radios = event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+                  radios?.[nextIndex]?.focus();
+                }}
               />
             ))}
           </div>
