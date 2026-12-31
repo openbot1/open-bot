@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import type { AutomationLike, AutomationRunLike, BotConfigLike } from '../types';
 import { useLocale, useT } from '../i18n/useT';
+import { redactAutomationErrorMessage } from './automationErrorRedaction';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
 import {
   buildCronExpression,
@@ -265,7 +266,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioTokenExists(compTokenExists);
       setSlackSecretExists(slackExists);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(redactAutomationErrorMessage(e, t('automations.loadError')));
     } finally {
       setLoading(false);
     }
@@ -330,7 +331,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           : t('automations.seedSamplesAllExist', { skipped: skippedCount }),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.seedSamplesError'));
+      setError(redactAutomationErrorMessage(e, t('automations.seedSamplesError')));
     } finally {
       setSeeding(false);
     }
@@ -452,7 +453,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
           setNewKey({ automationId: created.id, keyId: key.keyId, secret: key.secret });
           setKeyExists((prev) => ({ ...prev, [created.id]: true }));
         } catch (e) {
-          setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+          setError(redactAutomationErrorMessage(e, t('automations.webhookKeyError')));
         }
       }
       // Composio automations need the signing secret (pasted in the
@@ -465,7 +466,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
             await window.openBot.setComposioTriggerSecret(created.id, composioSecret.trim());
             setComposioSecretExists((prev) => ({ ...prev, [created.id]: true }));
           } catch (e) {
-            setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+            setError(redactAutomationErrorMessage(e, t('automations.composioSecretError')));
           }
         }
         setComposioSecret('');
@@ -486,7 +487,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setCronFields({ ...CRON_DEFAULT_FIELDS, weekdays: [...CRON_DEFAULT_FIELDS.weekdays] });
       setCronExpression(buildCronExpression(CRON_DEFAULT_FIELDS));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.createError'));
+      setError(redactAutomationErrorMessage(e, t('automations.createError')));
     } finally {
       setCreating(false);
     }
@@ -501,7 +502,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
         ),
       );
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(redactAutomationErrorMessage(e, t('automations.loadError')));
     }
   };
 
@@ -539,7 +540,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.runAutomationNow(a.id);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(redactAutomationErrorMessage(e, t('automations.loadError')));
     } finally {
       // Keep the optimistic live row visible long enough to be perceived.
       // Local notify automations can resolve within one renderer paint; without
@@ -557,7 +558,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.retryAutomationRun(runId);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.retryError'));
+      setError(redactAutomationErrorMessage(e, t('automations.retryError')));
     } finally {
       releaseAutomationRun(target.automationId);
     }
@@ -570,7 +571,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewKey({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      setError(redactAutomationErrorMessage(e, t('automations.webhookKeyError')));
     } finally {
       setKeyBusy(false);
     }
@@ -583,7 +584,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewKey({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setKeyExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      setError(redactAutomationErrorMessage(e, t('automations.webhookKeyError')));
     } finally {
       setKeyBusy(false);
     }
@@ -605,7 +606,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setKeyExists((prev) => ({ ...prev, [a.id]: false }));
       setNewKey((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookKeyError'));
+      setError(redactAutomationErrorMessage(e, t('automations.webhookKeyError')));
     } finally {
       setKeyBusy(false);
     }
@@ -617,7 +618,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testAutomationWebhook(a.id, { test: true, at: new Date().toISOString() });
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.webhookTestError'));
+      setError(redactAutomationErrorMessage(e, t('automations.webhookTestError')));
     } finally {
       clearRunning(a.id);
     }
@@ -637,7 +638,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setSlackSecretExists((prev) => ({ ...prev, [a.id]: true }));
       setSlackSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      setError(redactAutomationErrorMessage(e, t('automations.slackSecretError')));
     } finally {
       setComposioBusy(false);
     }
@@ -656,7 +657,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.deleteSlackSigningSecret(a.id);
       setSlackSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackSecretError'));
+      setError(redactAutomationErrorMessage(e, t('automations.slackSecretError')));
     } finally {
       setComposioBusy(false);
     }
@@ -667,7 +668,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testSlackInbound(a.id);
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.slackTestError'));
+      setError(redactAutomationErrorMessage(e, t('automations.slackTestError')));
     } finally {
       clearRunning(a.id);
     }
@@ -681,7 +682,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioSecretExists((prev) => ({ ...prev, [a.id]: true }));
       setComposioSecretDraft((prev) => ({ ...prev, [a.id]: '' }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioSecretError')));
     } finally {
       setComposioBusy(false);
     }
@@ -700,7 +701,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.deleteComposioTriggerSecret(a.id);
       setComposioSecretExists((prev) => ({ ...prev, [a.id]: false }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioSecretError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioSecretError')));
     } finally {
       setComposioBusy(false);
     }
@@ -712,7 +713,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewComposioToken({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioTokenError')));
     } finally {
       setComposioBusy(false);
     }
@@ -724,7 +725,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setNewComposioToken({ automationId: a.id, keyId: key.keyId, secret: key.secret });
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: true }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioTokenError')));
     } finally {
       setComposioBusy(false);
     }
@@ -736,7 +737,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       setComposioTokenExists((prev) => ({ ...prev, [a.id]: false }));
       setNewComposioToken((prev) => (prev?.automationId === a.id ? null : prev));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTokenError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioTokenError')));
     } finally {
       setComposioBusy(false);
     }
@@ -747,7 +748,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       await window.openBot.testComposioTrigger(a.id, { test: true, at: new Date().toISOString() });
       await loadRuns();
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.composioTestError'));
+      setError(redactAutomationErrorMessage(e, t('automations.composioTestError')));
     } finally {
       clearRunning(a.id);
     }
@@ -773,7 +774,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       });
       setAllRuns((prev) => prev.filter((r) => r.automationId !== a.id));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('automations.loadError'));
+      setError(redactAutomationErrorMessage(e, t('automations.loadError')));
     }
   };
 
@@ -1003,7 +1004,7 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       )}
       {error && (
         <>
-          <p className="error" role="alert">{error}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
           {/* v0.71 (audit): the automations load had a loading line and
               an error but no retry — leaving the view was the only way
               to reload. */}
