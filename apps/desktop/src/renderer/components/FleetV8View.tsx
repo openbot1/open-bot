@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetV8DashboardView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
 
 /**
  * Fleet v8 view (v1.11, Team T6) — node health + aggregated dashboard:
@@ -56,7 +57,7 @@ export default function FleetV8View({ snapshot: snapshotProp }: { snapshot?: Fle
       if (data) setSnapshot(data);
       else setError(t('fleetV8.loadError'));
     } catch (err) {
-      setError((err as Error).message || t('fleetV8.loadError'));
+      setError(redactFleetOperationsError(err, t('fleetV8.loadError')));
     } finally {
       setLoading(false);
     }
@@ -70,7 +71,7 @@ export default function FleetV8View({ snapshot: snapshotProp }: { snapshot?: Fle
   if (error) {
     return (
       <div className="fleet-v8">
-        <p className="error">{error}</p>
+        <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
         <button type="button" onClick={() => void load()}>
           {t('fleetV8.retry')}
         </button>
@@ -190,7 +191,7 @@ export default function FleetV8View({ snapshot: snapshotProp }: { snapshot?: Fle
                   <td>{bot.unhealthy ? t('fleetV8.statusUnhealthy') : bot.status}</td>
                   <td>{bot.consecutiveFailures}</td>
                   <td>{bot.recentCrashes}</td>
-                  <td>{bot.lastError ?? '—'}</td>
+                  <td>{bot.lastError ? redactFleetOperationsError(bot.lastError, t('fleetV8.loadError')) : '—'}</td>
                 </tr>
               ))}
             </tbody>

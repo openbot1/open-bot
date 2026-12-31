@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { PlacementPlanView, QueuedPlacementView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
 
 /**
  * Fleet scheduling tab (v1.03) — placement planning + the durable
@@ -85,7 +86,7 @@ export default function FleetScheduleTab() {
       if (!result) throw new Error(t('fleetSchedule.planError'));
       setPlan(result);
     } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+      setError(redactFleetOperationsError(err, t('fleetSchedule.planError')));
     } finally {
       setLoading(false);
     }
@@ -109,7 +110,7 @@ export default function FleetScheduleTab() {
       setNotice(t('fleetSchedule.enqueued'));
       await loadQueue();
     } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.enqueueError'));
+      setError(redactFleetOperationsError(err, t('fleetSchedule.enqueueError')));
     } finally {
       setBusy(false);
     }
@@ -123,7 +124,7 @@ export default function FleetScheduleTab() {
       setNotice(t('fleetSchedule.claimed'));
       await loadQueue();
     } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+      setError(redactFleetOperationsError(err, t('fleetSchedule.planError')));
     }
   }
 
@@ -135,7 +136,7 @@ export default function FleetScheduleTab() {
       setNotice(t('fleetSchedule.cancelled'));
       await loadQueue();
     } catch (err) {
-      setError((err as Error).message || t('fleetSchedule.planError'));
+      setError(redactFleetOperationsError(err, t('fleetSchedule.planError')));
     }
   }
 
@@ -184,7 +185,7 @@ export default function FleetScheduleTab() {
         </div>
       </div>
 
-      {error && <p style={{ color: '#c00' }}>{error}</p>}
+      {error && <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p style={{ color: '#080' }}>{notice}</p>}
 
       {plan && (
