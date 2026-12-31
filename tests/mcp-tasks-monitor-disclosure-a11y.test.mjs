@@ -18,8 +18,8 @@ test('MCP task result details expose expanded state and a persistent task-specif
   assert.ok(source.includes("task.error !== undefined && task.error !== ''"));
   assert.ok(source.includes('aria-controls={detailsId}'));
   assert.ok(source.includes('id={detailsId}'));
-  assert.ok(source.includes('hidden={!expanded}'));
-  assert.ok(source.includes("style={{ display: expanded ? 'block' : 'none' }}"));
+  assert.ok(source.includes("hidden={!expanded || task.status !== 'completed' || task.result === undefined}"));
+  assert.ok(source.includes("style={{ display: expanded && task.status === 'completed' && task.result !== undefined ? 'block' : 'none' }"));
   assert.ok(!source.includes('{expanded && task.status === \'completed\' && task.result !== undefined && ('));
 });
 
