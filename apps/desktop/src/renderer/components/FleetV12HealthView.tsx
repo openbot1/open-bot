@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -132,6 +132,9 @@ export default function FleetV12HealthView({
   dashboard?: FleetV12HealthDashboardView | null;
 }) {
   const t = useT();
+  const disclosureBaseId = useId();
+  const pinsRegionId = `${disclosureBaseId}-pins`;
+  const rolloutsRegionId = `${disclosureBaseId}-rollouts`;
   const [dashboard, setDashboard] = useState<FleetV12HealthDashboardView>(
     () => dashboardProp ?? demoFleetV12HealthDashboard(),
   );
@@ -256,12 +259,17 @@ export default function FleetV12HealthView({
 
       <h4>
         {t('fleetV12.pinsTitle')}{' '}
-        <button type="button" onClick={() => setShowPins((v) => !v)}>
+        <button
+          type="button"
+          aria-expanded={showPins}
+          aria-controls={pinsRegionId}
+          onClick={() => setShowPins((v) => !v)}
+        >
           {showPins ? t('fleetV12.hidePanels') : t('fleetV12.showPanels')}
         </button>
       </h4>
-      {showPins && (
-        dashboard.pins.length === 0 ? (
+      <div id={pinsRegionId} hidden={!showPins} style={{ display: showPins ? 'block' : 'none' }}>
+        {dashboard.pins.length === 0 ? (
           <p>{t('fleetV12.pinsEmpty')}</p>
         ) : (
           <ul>
@@ -273,17 +281,22 @@ export default function FleetV12HealthView({
               </li>
             ))}
           </ul>
-        )
-      )}
+        )}
+      </div>
 
       <h4>
         {t('fleetV12.rolloutTitle')}{' '}
-        <button type="button" onClick={() => setShowRollouts((v) => !v)}>
+        <button
+          type="button"
+          aria-expanded={showRollouts}
+          aria-controls={rolloutsRegionId}
+          onClick={() => setShowRollouts((v) => !v)}
+        >
           {showRollouts ? t('fleetV12.hidePanels') : t('fleetV12.showPanels')}
         </button>
       </h4>
-      {showRollouts && (
-        dashboard.rollouts.length === 0 ? (
+      <div id={rolloutsRegionId} hidden={!showRollouts} style={{ display: showRollouts ? 'block' : 'none' }}>
+        {dashboard.rollouts.length === 0 ? (
           <p>{t('fleetV12.rolloutEmpty')}</p>
         ) : (
           <ul>
@@ -295,8 +308,8 @@ export default function FleetV12HealthView({
               </li>
             ))}
           </ul>
-        )
-      )}
+        )}
+      </div>
     </div>
   );
 }
