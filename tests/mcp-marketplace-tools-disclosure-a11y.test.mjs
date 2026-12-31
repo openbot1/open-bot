@@ -12,6 +12,7 @@ test('MCP Marketplace server tools disclosure exposes state and persistent per-s
   assert.ok(source.includes('const toolsDisclosureBaseId = useId();'));
   assert.ok(source.includes('const toolsRegionId = `${toolsDisclosureBaseId}-server-${encodeURIComponent(server.id)}`;'));
   assert.ok(source.includes('aria-expanded={expanded}'));
+  assert.ok(source.includes("aria-label={`${expanded ? t('mcp.hideTools') : t('mcp.viewTools')}: ${server.name}`}"));
   assert.ok(source.includes('aria-controls={toolsRegionId}'));
   assert.ok(source.includes('id={toolsRegionId}'));
   assert.ok(source.includes('hidden={!expanded}'));
