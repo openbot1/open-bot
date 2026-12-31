@@ -34,16 +34,18 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { CDP_DEADLINE_MS } from './cdp-deadline.mjs';
+import { readDevToolsPort } from './cdp-active-port.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const modalSrc = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/components/TemplatePluginModal.tsx'), 'utf8');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
-const CDP_PORT = 10160 + (process.pid % 300);
 const JS_TIMEOUT_MS = 15000;
 
 const hasDisplay = Boolean(process.env.DISPLAY);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-template-modal-v070-'));
+const electronUserDataDir = path.join(tmpDir, 'electron-user-data');
 const bundlePath = path.join(tmpDir, 'bundle.js');
 
 let child = null;
@@ -74,6 +76,58 @@ function evalJs(expression) {
   });
 }
 
+async function cdpCall(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP command timed out: ${method}`));
+    }, JS_TIMEOUT_MS);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${method}: ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+const templateModalEvidenceStates = [];
+
+async function captureTemplateModalEvidence(state, prefix) {
+  if (process.env.TEMPLATE_PLUGIN_MODAL_EVIDENCE !== '1') return;
+  const revision = process.env.TEMPLATE_PLUGIN_MODAL_EVIDENCE_HEAD_SHA;
+  assert.match(revision ?? '', /^[0-9a-f]{40}$/, 'template modal evidence must identify the exact PR head');
+  const output = path.join(REPO, 'artifacts', 'ui-acceptance', 'template-plugin-modal');
+  fs.mkdirSync(output, { recursive: true });
+  const screenshots = [];
+  const capture = async (width, height, mobile, filename) => {
+    await cdpCall('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile });
+    const result = await cdpCall('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    assert.ok(result.data, 'Chromium returned screenshot bytes');
+    fs.writeFileSync(path.join(output, filename), Buffer.from(result.data, 'base64'));
+    screenshots.push(filename);
+  };
+  try {
+    await cdpCall('Page.enable');
+    await capture(1440, 900, false, `${prefix}-desktop-1440x900.png`);
+    await capture(390, 844, true, `${prefix}-mobile-390x844.png`);
+  } finally {
+    await cdpCall('Emulation.clearDeviceMetricsOverride').catch(() => {});
+  }
+  templateModalEvidenceStates.push({
+    state,
+    screenshots,
+    viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+  });
+  fs.writeFileSync(path.join(output, 'template-plugin-modal-evidence.json'), JSON.stringify({
+    headSha: revision,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    component: 'TemplatePluginModal',
+    states: templateModalEvidenceStates,
+  }, null, 2) + '\n');
+}
+
 function attachWs(pageUrl) {
   return new Promise((resolve, reject) => {
     ws = new WebSocket(pageUrl);
@@ -98,17 +152,24 @@ async function connectCdp() {
   // can miss 30s before it serves /json/list (see tests/cdp-deadline.mjs).
   const deadline = Date.now() + CDP_DEADLINE_MS;
   let pageUrl = null;
+  let activePort = null;
   while (Date.now() < deadline) {
     try {
-      const list = await (await fetch(`http://127.0.0.1:${CDP_PORT}/json/list`)).json();
-      const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
-      if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+      activePort = await readDevToolsPort(electronUserDataDir);
+      if (activePort !== null) {
+        const response = await fetch(`http://127.0.0.1:${activePort}/json/list`);
+        if (response.ok) {
+          const list = await response.json();
+          const main = list.find((t) => t.type === 'page' && t.url.includes('harness.html'));
+          if (main) { pageUrl = main.webSocketDebuggerUrl; break; }
+        }
+      }
     } catch {
-      // DevTools not up yet.
+      // Electron is starting or Chromium has not published a complete active-port record.
     }
     await sleep(500);
   }
-  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s`);
+  assert.ok(pageUrl, `CDP page target (harness.html) did not appear in ${CDP_DEADLINE_MS / 1000}s (DevToolsActivePort published: ${activePort !== null})`);
   await attachWs(pageUrl);
   ws.send(JSON.stringify({ id: nextId++, method: 'Runtime.enable', params: {} }));
   const mountDeadline = Date.now() + 30_000;
@@ -135,10 +196,14 @@ app.whenReady().then(() => {
   win.loadFile(path.join(__dirname, 'harness.html'));
 });
 `, 'utf8');
+  const productionStyles = fs.readFileSync(path.join(REPO, 'apps/desktop/src/renderer/styles.css'), 'utf8');
   fs.writeFileSync(path.join(tmpDir, 'harness.html'), `<!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Template plugin modal v0.70 harness</title>
-<div id="root"></div>
+<style>${productionStyles}</style>
+<button id="template-modal-opener" type="button">Open template modal</button>
+<div class="app-body" id="root"></div>
 <script src="./bundle.js"></script>
 `, 'utf8');
   await build({
@@ -151,7 +216,9 @@ app.whenReady().then(() => {
     define: { 'process.env.NODE_ENV': '"production"' },
     logLevel: 'warning',
   });
-  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', `--remote-debugging-port=${CDP_PORT}`], {
+  fs.mkdirSync(electronUserDataDir, { recursive: true });
+  fs.rmSync(path.join(electronUserDataDir, 'DevToolsActivePort'), { force: true });
+  child = spawn(ELECTRON, [tmpDir, '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${electronUserDataDir}`], {
     cwd: tmpDir,
     env: { ...process.env, ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -241,4 +308,176 @@ test('renderer: templates empty, no loading line or retry', { skip: !hasDisplay 
   await waitFor(bodyHas('Chưa có mẫu plugin nào.'), 10_000, 'empty line to appear');
   assert.equal(await evalJs(hasTestId('templates-loading')), false, 'no loading line once the load finished');
   assert.equal(await evalJs(hasTestId('templates-retry')), false, 'no retry button on an empty list');
+});
+
+test('TemplatePluginModal: exposes a named modal dialog and restores contained keyboard focus', () => {
+  assert.match(modalSrc, /role="dialog"/, 'dialog role');
+  assert.match(modalSrc, /aria-modal="true"/, 'modal semantics');
+  assert.match(modalSrc, /aria-labelledby=\{titleId\}/, 'visible heading labels the dialog');
+  assert.match(modalSrc, /aria-describedby=\{descriptionId\}/, 'intro text describes the dialog');
+  assert.match(modalSrc, /const previouslyFocused = document\.activeElement/, 'capture the opener');
+  assert.match(modalSrc, /dialog\?\.focus\(\)/, 'place initial focus inside the dialog');
+  assert.match(modalSrc, /getClientRects\(\)\.length > 0/, 'exclude hidden controls from the focus order');
+  assert.match(modalSrc, /element\.tabIndex >= 0/, 'exclude negative-tabindex controls');
+  assert.match(modalSrc, /!element\.matches\(':disabled, \[hidden\], \[aria-disabled="true"\]'\)/, 'exclude directly aria-disabled controls');
+  assert.match(modalSrc, /!element\.closest\('\[inert\], \[aria-hidden="true"\], \[aria-disabled="true"\]'\)/, 'exclude controls inside aria-disabled ancestors');
+  assert.match(modalSrc, /getComputedStyle\(element\)\.visibility === 'visible'/, 'exclude hidden and collapsed controls');
+  assert.match(modalSrc, /event\.shiftKey/, 'support reverse Tab');
+  assert.match(modalSrc, /window.addEventListener\('keydown', onKey\);/, 'use bubbling so nested controls can claim keys first');
+  assert.doesNotMatch(modalSrc, /window.addEventListener\('keydown', onKey, true\)/, 'do not preempt nested key owners in capture phase');
+  assert.match(modalSrc, /focusRoot/, 'keep focus within the nested confirmation when open');
+  assert.match(modalSrc, /nestedAlertDialog/, 'nested confirmation owns Escape');
+  assert.match(modalSrc, /if \(nestedAlertDialog \|\| event\.defaultPrevented\) return;/, 'do not close over an Escape already owned by another layer');
+  assert.match(modalSrc, /if \(event\.key !== 'Tab' \|\| event\.defaultPrevented\) return;/, 'do not compete with another modal focus boundary');
+  assert.match(modalSrc, /pendingConfirmOpenerRef/, 'capture and restore focus around nested confirmation');
+  assert.ok(modalSrc.includes('const previousPendingConfirmRef = useRef<PendingConfirm | null>(null)'), 'initial render does not run nested confirmation restoration');
+  assert.ok(modalSrc.includes('if (!previousPendingConfirmRef.current) return;'), 'nested restoration runs only after a real confirmation');
+  assert.match(modalSrc, /useLayoutEffect\(\(\) => \{\s*if \(pendingConfirm\)/, 'nested focus restoration runs synchronously with dialog teardown');
+  assert.match(modalSrc, /const previouslyFocused = document\.activeElement/, 'outer focus restoration runs in a layout-effect lifecycle');
+  assert.match(modalSrc, /queueMicrotask\(\(\) => \{[\s\S]*?previouslyFocused\.focus\(\)/, 'restore focus after React detaches the modal DOM');
+  assert.match(modalSrc, /const deleteTemplate = \(opener\?: HTMLElement\) =>/);
+  assert.match(modalSrc, /pendingConfirmOpenerRef\.current = opener \?\?/);
+  assert.match(modalSrc, /onClick=\{\(event\) => deleteTemplate\(event\.currentTarget\)\}/, 'capture the actual Delete control rather than inferring document.activeElement');
+  assert.match(modalSrc, /nestedDialog\?\.querySelector<HTMLElement>\('button:not\(\[disabled\]\)'\)\?\.focus\(\)/, 'focus the first nested confirmation action');
+  assert.match(modalSrc, /onCloseRef\.current\(\)/, 'Escape closes the outer modal only when no child dialog is open');
+  assert.match(modalSrc, /function canRestoreFocus\(element: HTMLElement \| null\): element is HTMLElement/, 'shared focus availability predicate');
+  assert.match(modalSrc, /if \(canRestoreFocus\(opener\)\)/, 'nested confirmation restores only to an available Delete trigger');
+  assert.match(modalSrc, /dialogRef\.current\?\.focus\(\)/, 'nested confirmation falls back to its still-open parent dialog');
+  assert.match(modalSrc, /if \(canRestoreFocus\(previouslyFocused\)\)/, 'outer close restores only to an available launch control');
+  assert.match(modalSrc, /document\.querySelector<HTMLElement>\('\.app-body'\)/, 'outer close falls back to the persistent application shell');
+});
+
+test('renderer: modal traps Tab and Shift+Tab, then Escape restores the opener', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'template-plugin-modal'", 10000, 'initial focus to enter the template modal');
+  await captureTemplateModalEvidence('TemplateModal', 'template-plugin-modal');
+  const forwardWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && !el.closest('[inert], [aria-hidden="true"]'));
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`);
+  assert.equal(forwardWrap, true, 'Tab from the last visible control wraps to the first');
+  const reverseWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = Array.from(dialog.querySelectorAll(selector)).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && !el.closest('[inert], [aria-hidden="true"]'));
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`);
+  assert.equal(reverseWrap, true, 'Shift+Tab from the first visible control wraps to the last');
+  await evalJs("document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  assert.equal(await evalJs("!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape closes the modal');
+  assert.equal(await evalJs("document.activeElement?.id === 'template-modal-opener'"), true, 'focus returns to the opener');
+});
+
+test('renderer: nested delete confirmation owns Escape and restores focus to Delete', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\"template-plugin-modal\"] select option[value=\"quick-notes\"]')", 10000, 'template option to load');
+  assert.equal(await evalJs("(() => { const s = document.querySelector('[data-testid=\"template-plugin-modal\"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"), true, 'select the sample plugin template');
+  await waitFor("!!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to appear');
+  assert.equal(await evalJs("(() => { const b = document.querySelector('[data-testid=\"template-delete\"]'); if (!b) return false; b.click(); return true; })()"), true, 'open nested delete confirmation');
+  await waitFor("!!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to appear');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  await captureTemplateModalEvidence('NestedDeleteConfirmation', 'template-plugin-delete-confirmation');
+  const nestedForwardWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const items = Array.from(dialog.querySelectorAll('button:not([disabled])')).filter((el) => el.getClientRects().length > 0);
+    items[items.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === items[0];
+  })()`);
+  assert.equal(nestedForwardWrap, true, 'Tab wraps inside the nested alertdialog');
+  const nestedReverseWrap = await evalJs(`(() => {
+    const dialog = document.querySelector('[role="alertdialog"]');
+    const items = Array.from(dialog.querySelectorAll('button:not([disabled])')).filter((el) => el.getClientRects().length > 0);
+    items[0].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement === items[items.length - 1];
+  })()`);
+  assert.equal(nestedReverseWrap, true, 'Shift+Tab wraps inside the nested alertdialog');
+  await evalJs("document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))");
+  await waitFor("!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to close');
+  assert.equal(await evalJs("!!document.querySelector('[data-testid=\"template-plugin-modal\"]')"), true, 'Escape must leave the parent template dialog open');
+  assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-delete'"), true, 'focus returns to the delete trigger');
+});
+
+test('renderer: confirming template deletion keeps focus in the parent after the Delete control is removed', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor("!!document.querySelector('[data-testid=\"template-plugin-modal\"] select option[value=\"quick-notes\"]')", 10000, 'template option to load');
+  assert.equal(await evalJs("(() => { const s = document.querySelector('[data-testid=\"template-plugin-modal\"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()"), true, 'select the sample plugin template');
+  await waitFor("!!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to appear');
+  await evalJs("document.querySelector('[data-testid=\"template-delete\"]')?.click()");
+  await waitFor("!!document.querySelector('[role=\"alertdialog\"]')", 10000, 'nested confirmation to appear');
+  await waitFor("document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'", 10000, 'focus to enter nested confirmation');
+  await evalJs("document.querySelector('[data-testid=\"confirm-modal-confirm\"]')?.click()");
+  await waitFor("!document.querySelector('[data-testid=\"template-delete\"]')", 10000, 'delete action to be removed after successful deletion');
+  assert.equal(await evalJs("!document.querySelector('[role=\"alertdialog\"]')"), true, 'nested confirmation closes');
+  assert.equal(await evalJs("document.activeElement?.getAttribute('data-testid') === 'template-plugin-modal'"), true, 'focus falls back to the parent dialog when the Delete control is removed');
+});
+
+
+test('renderer: nested confirmation falls back to the parent when Delete becomes unavailable', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"] select option[value="quick-notes"]')`, 10000, 'template option to load');
+  assert.equal(await evalJs(`(() => { const s = document.querySelector('[data-testid="template-plugin-modal"] select'); if (!s) return false; s.value = 'quick-notes'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`), true, 'select the sample template');
+  await waitFor(`!!document.querySelector('[data-testid="template-delete"]')`, 10000, 'Delete action to appear');
+  assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="template-delete"]'); if (!b) return false; b.click(); return true; })()`), true, 'open nested confirmation');
+  await waitFor(`!!document.querySelector('[role="alertdialog"]')`, 10000, 'nested confirmation to appear');
+  await waitFor(`document.activeElement?.getAttribute('data-testid') === 'confirm-modal-cancel'`, 10000, 'focus to enter nested confirmation');
+  assert.equal(await evalJs(`(() => { const b = document.querySelector('[data-testid="template-delete"]'); if (!b) return false; b.disabled = true; return true; })()`), true, 'disable the still-connected Delete opener');
+  await evalJs(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))`);
+  await waitFor(`!document.querySelector('[role="alertdialog"]') && document.activeElement?.dataset.testid === 'template-plugin-modal'`, 10000, 'focus to fall back to the parent template dialog');
+});
+
+test('renderer: disabled outer opener falls back to the persistent app shell', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"]')`, 10000, 'template modal to open');
+  assert.equal(await evalJs(`(() => { const opener = document.getElementById('template-modal-opener'); if (!opener) return false; opener.disabled = true; document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return true; })()`), true, 'disable the launch control and close the modal');
+  await waitFor(`!document.querySelector('[data-testid="template-plugin-modal"]') && document.activeElement?.classList.contains('app-body')`, 10000, 'focus to move to the persistent app shell');
+});
+
+
+test('renderer: Tab trap skips an aria-disabled focus target', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"] select')`, 10000, 'template picker to load');
+  const skipsDisabled = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const selector = 'a[href]:not([tabindex="-1"]), button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const visible = Array.from(dialog.querySelectorAll(selector)).filter((el) =>
+      el.tabIndex >= 0 &&
+      el.getClientRects().length > 0 &&
+      getComputedStyle(el).visibility === 'visible' &&
+      !el.closest('[inert], [aria-hidden="true"]'),
+    );
+    if (visible.length < 2) return false;
+    const ariaDisabled = visible[0];
+    const nextEnabled = visible.find((el) => el !== ariaDisabled);
+    if (!ariaDisabled || !nextEnabled) return false;
+    ariaDisabled.setAttribute('aria-disabled', 'true');
+    visible[visible.length - 1].focus();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+    return document.activeElement === nextEnabled;
+  })()`);
+  assert.equal(skipsDisabled, true, 'Tab wrap must skip a directly aria-disabled candidate');
+});
+
+
+test('renderer: template modal yields Tab to a nested key owner before trapping', { skip: !hasDisplay }, async () => {
+  await mountModal('loaded');
+  await waitFor(`!!document.querySelector('[data-testid="template-plugin-modal"] button:not([disabled])')`, 10000, 'modal button to load');
+  const nestedOwnerHandled = await evalJs(`(() => {
+    const dialog = document.querySelector('[data-testid="template-plugin-modal"]');
+    const first = dialog?.querySelector('button:not([disabled])');
+    if (!first) return false;
+    first.focus();
+    first.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    const event = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    const dispatched = first.dispatchEvent(event);
+    return !dispatched && event.defaultPrevented && document.activeElement === first;
+  })()`);
+  assert.equal(nestedOwnerHandled, true, 'the target-level keyboard owner prevents Tab before the parent modal focus trap runs');
 });
