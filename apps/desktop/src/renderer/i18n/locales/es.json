@@ -5921,6 +5921,7 @@
   "palette.openToolsDesc": "Ver y activar herramientas del bot",
   "palette.placeholder": "Buscar bots, comandos slash, pantallas…",
   "palette.recent": "Recientes",
+  "palette.resultCount": "Resultados: {count}",
   "palette.runAutomation": "Ejecutar automatización: {name}",
   "palette.runAutomationDesc": "Ejecutar esta automatización ahora",
   "palette.switchModel": "Cambiar de modelo",

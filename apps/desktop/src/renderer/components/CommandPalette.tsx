@@ -342,6 +342,9 @@ export default function CommandPalette({
 
   // The list shrinks as the user types — keep the active row in range.
   const active = items.length === 0 ? 0 : Math.min(activeIndex, items.length - 1);
+  const resultCountLabel = query.trim() && items.length > 0
+    ? t('palette.resultCount', { count: items.length })
+    : '';
 
   // v0.97 (merge-verify): hover must follow the MOUSE, not the layout.
   // When the list shrinks after typing, rows slide under a stationary
@@ -406,6 +409,7 @@ export default function CommandPalette({
               }
             }}
             placeholder={t('palette.placeholder')} aria-label={t('palette.placeholder')} />
+          <span className="command-palette-count" role="status" aria-live="polite" aria-atomic="true">{resultCountLabel}</span>
         </div>
         <div id="command-palette-options" className="palette-list" role="listbox"
           aria-label={t('palette.title')} onMouseMove={() => { pointerMovedRef.current = true; }}>

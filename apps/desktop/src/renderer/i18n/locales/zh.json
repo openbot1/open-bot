@@ -5921,6 +5921,7 @@
   "palette.openToolsDesc": "浏览并切换机器人的工具",
   "palette.placeholder": "查找机器人、斜杠命令、界面…",
   "palette.recent": "最近",
+  "palette.resultCount": "结果：{count}",
   "palette.runAutomation": "运行自动化：{name}",
   "palette.runAutomationDesc": "立即运行此自动化",
   "palette.switchModel": "切换模型",
