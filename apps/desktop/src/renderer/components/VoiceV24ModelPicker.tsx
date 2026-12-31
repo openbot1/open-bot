@@ -204,40 +204,43 @@ export default function VoiceV24ModelPicker({
                   type="button"
                   onClick={() => setExpanded(isOpen ? null : provider.id)}
                   aria-expanded={isOpen}
+                  aria-controls={`voice-v24-provider-models-${provider.id}`}
                 >
                   {provider.label} — {t(statusKey(provider.status))}
                   {isCurrentProvider ? ` (${t('voice.v24.panel.currentModel')})` : ''}
                 </button>
                 {provider.accountLabel !== undefined && <span> {provider.accountLabel}</span>}
                 {!usable && reason !== null && <span> — {reason}</span>}
-                {isOpen && (
-                  <ul>
-                    {provider.models.length === 0 ? (
-                      <li>{t('voice.v24.providers.unusableNoModels')}</li>
-                    ) : (
-                      provider.models.map((model) => {
-                        const isCurrent =
-                          isCurrentProvider && model.id === picker.current.model;
-                        const disabled = !usable || model.deprecated === true;
-                        return (
-                          <li key={model.id}>
-                            <button
-                              type="button"
-                              disabled={disabled || switching}
-                              onClick={() =>
-                                handleSelect({ providerId: provider.id, model: model.id })
-                              }
-                            >
-                              {model.label ?? model.id}
-                              {isCurrent ? ` (${t('voice.v24.panel.currentModel')})` : ''}
-                              {model.deprecated === true ? ' (deprecated)' : ''}
-                            </button>
-                          </li>
-                        );
-                      })
-                    )}
-                  </ul>
-                )}
+                <ul
+                  id={`voice-v24-provider-models-${provider.id}`}
+                  hidden={!isOpen}
+                  style={{ display: isOpen ? 'block' : 'none' }}
+                >
+                  {provider.models.length === 0 ? (
+                    <li>{t('voice.v24.providers.unusableNoModels')}</li>
+                  ) : (
+                    provider.models.map((model) => {
+                      const isCurrent =
+                        isCurrentProvider && model.id === picker.current.model;
+                      const disabled = !usable || model.deprecated === true;
+                      return (
+                        <li key={model.id}>
+                          <button
+                            type="button"
+                            disabled={disabled || switching}
+                            onClick={() =>
+                              handleSelect({ providerId: provider.id, model: model.id })
+                            }
+                          >
+                            {model.label ?? model.id}
+                            {isCurrent ? ` (${t('voice.v24.panel.currentModel')})` : ''}
+                            {model.deprecated === true ? ' (deprecated)' : ''}
+                          </button>
+                        </li>
+                      );
+                    })
+                  )}
+                </ul>
               </li>
             );
           })}
