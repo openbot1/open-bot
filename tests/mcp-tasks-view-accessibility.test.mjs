@@ -11,7 +11,7 @@ test('MCP Tasks uses one persistent polite status region populated after mount',
   assert.equal((source.match(/role="status"/g) ?? []).length, 1, 'one live region must remain mounted across all states');
   assert.match(
     source,
-    /<p\s+className=\{statusMessage !== '' \? 'empty' : undefined\}\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="mcp-tasks-status"\s*>\s*\{statusMessage\}\s*<\/p>/,
+    /<p\s+className=\{statusMessage !== '' \? 'empty' : undefined\}\s+style=\{statusMessage === '' \? \{ margin: 0 \} : undefined\}\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="mcp-tasks-status"\s*>\s*\{statusMessage\}\s*<\/p>/,
   );
   assert.match(source, /const \[statusMessage, setStatusMessage\] = useState\(''\);/);
   assert.match(
