@@ -15,7 +15,7 @@
  * Advanced feature behind the EventLog screen's "Time travel"
  * toggle — the list view stays the default.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { HarnessEventKindView, HarnessThreadLogEntryView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -59,6 +59,7 @@ interface Props {
 
 export default function EventLogViewer({ entries, total, onBack }: Props) {
   const t = useT();
+  const payloadDisclosureBaseId = useId();
   const [step, setStep] = useState(entries.length);
   const [playing, setPlaying] = useState(false);
   const [speedMs, setSpeedMs] = useState<number>(250);
@@ -251,6 +252,7 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
               {state.visibleEntries.map((entry, i) => {
                 const key = `${entry.at}|${entry.kind}|${i}`;
                 const isOpen = expanded.has(key);
+                const payloadId = `${payloadDisclosureBaseId}-payload-${i}`;
                 return (
                   <li key={key}>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -271,26 +273,34 @@ export default function EventLogViewer({ entries, total, onBack }: Props) {
                       type="button"
                       className="btn secondary"
                       style={{ marginTop: 6, padding: '2px 8px', fontSize: 12 }}
+                      aria-expanded={isOpen}
+                      aria-controls={payloadId}
                       onClick={() => toggleExpanded(key)}
                     >
                       {isOpen ? t('eventLogTravel.hidePayload') : t('eventLogTravel.showPayload')}
                     </button>
-                    {isOpen && (
-                      <pre
-                        style={{
-                          margin: '8px 0 0',
-                          padding: 8,
-                          background: 'var(--bg)',
-                          borderRadius: 6,
-                          fontSize: 12,
-                          overflowX: 'auto',
-                          whiteSpace: 'pre-wrap',
-                          wordBreak: 'break-word',
-                        }}
-                      >
-                        {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
-                      </pre>
-                    )}
+                    <div
+                      id={payloadId}
+                      hidden={!isOpen}
+                      style={{ display: isOpen ? 'block' : 'none' }}
+                    >
+                      {isOpen ? (
+                        <pre
+                          style={{
+                            margin: '8px 0 0',
+                            padding: 8,
+                            background: 'var(--bg)',
+                            borderRadius: 6,
+                            fontSize: 12,
+                            overflowX: 'auto',
+                            whiteSpace: 'pre-wrap',
+                            wordBreak: 'break-word',
+                          }}
+                        >
+                          {JSON.stringify(redactToolEventValue(entry.payload), null, 2)}
+                        </pre>
+                      ) : null}
+                    </div>
                   </li>
                 );
               })}
