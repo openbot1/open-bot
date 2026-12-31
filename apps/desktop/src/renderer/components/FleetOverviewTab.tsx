@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetOverviewView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
 
 /**
  * Fleet overview tab (v1.03) — the fleet-wide picture inside the
@@ -57,7 +58,7 @@ export default function FleetOverviewTab() {
       }
       setOverview(data);
     } catch (err) {
-      setError((err as Error).message || t('fleetOverview.loadError'));
+      setError(redactFleetOperationsError(err, t('fleetOverview.loadError')));
     } finally {
       setLoading(false);
     }
@@ -68,7 +69,7 @@ export default function FleetOverviewTab() {
   }, [load]);
 
   if (loading) return <p>{t('marketplace.loading')}</p>;
-  if (error || !overview) return <p style={{ color: '#c00' }}>{error ?? t('fleetOverview.loadError')}</p>;
+  if (error || !overview) return <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error ?? t('fleetOverview.loadError')}</p>;
 
   const ramPct = overview.ram.usedPercent === null ? null : Math.round(overview.ram.usedPercent * 100);
   const diskPct = overview.disk.usedPercent === null ? null : Math.round(overview.disk.usedPercent * 100);

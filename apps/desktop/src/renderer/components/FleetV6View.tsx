@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FleetV6OverviewView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
 
 /**
  * Fleet v6 view (v1.09) — scheduler + group quotas + health in the fleet
@@ -54,7 +55,7 @@ export default function FleetV6View({ overview: overviewProp }: { overview?: Fle
       if (data) setOverview(data);
       else setError(t('fleetV6.loadError'));
     } catch (err) {
-      setError((err as Error).message || t('fleetV6.loadError'));
+      setError(redactFleetOperationsError(err, t('fleetV6.loadError')));
     } finally {
       setLoading(false);
     }
@@ -70,7 +71,7 @@ export default function FleetV6View({ overview: overviewProp }: { overview?: Fle
   }, [load, overviewProp]);
 
   if (loading) return <p>{t('marketplace.loading')}</p>;
-  if (error) return <p style={{ color: '#c00' }}>{error}</p>;
+  if (error) return <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>;
   if (!overview) return <p>{t('fleetV6.noBots')}</p>;
 
   const { totals } = overview;
@@ -148,7 +149,7 @@ export default function FleetV6View({ overview: overviewProp }: { overview?: Fle
                 <td>{bot.nextRunAt === null ? '—' : formatTime(bot.nextRunAt)}</td>
                 <td>
                   {bot.restarts}
-                  {bot.lastError ? ` · ${t('fleetV6.lastCrash')}: ${bot.lastError}` : ''}
+                  {bot.lastError ? ` · ${t('fleetV6.lastCrash')}: ${redactFleetOperationsError(bot.lastError, t('fleetV6.loadError'))}` : ''}
                 </td>
               </tr>
             ))}

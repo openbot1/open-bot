@@ -4,6 +4,7 @@ import FleetV8View from './FleetV8View';
 import FleetV11HealthView from './FleetV11HealthView';
 import FleetV11RolloutView from './FleetV11RolloutView';
 import { useT } from '../i18n/useT';
+import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
 
 /**
  * Fleet workspaces (Team D) — minimal multi-user fleet layer.
@@ -86,7 +87,7 @@ export default function FleetView({ onBack }: Props) {
       if (list) setFleet(list);
       else setError(t('fleet.loadError'));
     } catch (err) {
-      setError((err as Error).message || t('fleet.loadError'));
+      setError(redactFleetOperationsError(err, t('fleet.loadError')));
     } finally {
       setLoading(false);
     }
@@ -139,7 +140,7 @@ export default function FleetView({ onBack }: Props) {
       });
       if (result) setCapacity(result);
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     }
   }
 
@@ -163,7 +164,7 @@ export default function FleetView({ onBack }: Props) {
         await loadFleet();
       }
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     } finally {
       setBusyAction(null);
     }
@@ -179,7 +180,7 @@ export default function FleetView({ onBack }: Props) {
         setFleet((prev) => prev.map((s) => (s.workspace.id === id ? updated : s)));
       }
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     } finally {
       setBusyAction(null);
     }
@@ -197,7 +198,7 @@ export default function FleetView({ onBack }: Props) {
         );
       }
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     } finally {
       setBusyAction(null);
     }
@@ -212,7 +213,7 @@ export default function FleetView({ onBack }: Props) {
       setRemoveData(false);
       await loadFleet();
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     } finally {
       setBusyAction(null);
     }
@@ -229,7 +230,7 @@ export default function FleetView({ onBack }: Props) {
         await loadFleet();
       }
     } catch (err) {
-      setActionError((err as Error).message || t('fleet.actionError'));
+      setActionError(redactFleetOperationsError(err, t('fleet.actionError')));
     } finally {
       setBusyAction(null);
     }
@@ -256,14 +257,14 @@ export default function FleetView({ onBack }: Props) {
       {showV11Rollout && <FleetV11RolloutView />}
 
       {error && (
-        <p role="alert">
+        <p role="alert" aria-live="assertive" aria-atomic="true">
           {error}{' '}
           <button type="button" onClick={() => void loadFleet()}>
             {t('fleet.refresh')}
           </button>
         </p>
       )}
-      {actionError && <p role="alert">{actionError}</p>}
+      {actionError && <p role="alert" aria-live="assertive" aria-atomic="true">{actionError}</p>}
       {auditLine && <p>{auditLine}</p>}
       {decisionsLine && <p>{decisionsLine}</p>}
 
@@ -370,8 +371,8 @@ export default function FleetView({ onBack }: Props) {
                       : ws.members.map((m) => `${m.userId} (${m.role})`).join(', ')}
                   </p>
                   {svc.lastError && (
-                    <p role="alert">
-                      {svc.lastError}
+                    <p role="status" aria-live="polite" aria-atomic="true">
+                      {redactFleetOperationsError(svc.lastError, t('fleet.loadError'))}
                     </p>
                   )}
                   <p>
