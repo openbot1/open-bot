@@ -9,7 +9,7 @@
  * `mcp-tasks:cancel` IPC plus the `mcp-tasks:changed` push. Polls
  * every 5s while any task is active.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -46,6 +46,7 @@ function formatResult(result: unknown): string {
 
 export default function McpTasksMonitorPanel({ onBack }: Props) {
   const t = useT();
+  const disclosureBaseId = useId();
   const [tasks, setTasks] = useState<McpTaskViewLike[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -180,6 +181,7 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
             const overdue = isMcpTaskOverdue(task, now);
             const key = `${task.workspaceDir}:${task.key}`;
             const expanded = expandedKey === key;
+            const detailsId = `${disclosureBaseId}-task-${encodeURIComponent(key)}`;
             return (
               <li key={key}>
                 <div className="row" style={{ justifyContent: 'space-between' }}>
@@ -230,9 +232,12 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                   </p>
                 )}
                 <div className="row" style={{ marginTop: 8 }}>
-                  {(task.status === 'completed' || task.error) && (
+                  {task.status === 'completed' && task.result !== undefined && (
                     <button
                       className="btn secondary"
+                      aria-expanded={expanded}
+                      aria-label={`${expanded ? t('mcpMonitor.hideDetails') : t('mcpMonitor.details')}: ${task.label}`}
+                      aria-controls={detailsId}
                       onClick={() => setExpandedKey(expanded ? null : key)}
                       data-testid={`mcp-monitor-details-${task.key}`}
                     >
@@ -250,20 +255,26 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
                     </button>
                   )}
                 </div>
-                {expanded && task.status === 'completed' && task.result !== undefined && (
-                  <pre
-                    style={{
-                      margin: '6px 0 0',
-                      padding: 8,
-                      background: 'var(--surface-muted)',
-                      borderRadius: 6,
-                      whiteSpace: 'pre-wrap',
-                      wordBreak: 'break-word',
-                    }}
-                  >
-                    {formatResult(task.result)}
-                  </pre>
-                )}
+                <div
+                  id={detailsId}
+                  hidden={!expanded || task.status !== 'completed' || task.result === undefined}
+                  style={{ display: expanded && task.status === 'completed' && task.result !== undefined ? 'block' : 'none' }}
+                >
+                  {expanded && task.status === 'completed' && task.result !== undefined ? (
+                    <pre
+                      style={{
+                        margin: '6px 0 0',
+                        padding: 8,
+                        background: 'var(--surface-muted)',
+                        borderRadius: 6,
+                        whiteSpace: 'pre-wrap',
+                        wordBreak: 'break-word',
+                      }}
+                    >
+                      {formatResult(task.result)}
+                    </pre>
+                  ) : null}
+                </div>
               </li>
             );
           })}
