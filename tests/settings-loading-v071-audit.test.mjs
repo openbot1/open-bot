@@ -213,7 +213,7 @@ test('audit (4): Automations load announcements use a persistent live region', (
   );
   assert.match(
     src,
-    /<p className="error" role="alert">\{error\}<\/p>/,
+    /<p className="error"[^>]*role="alert"[^>]*aria-live="assertive"[^>]*aria-atomic="true">\{error\}<\/p>/,
     'load and action errors are assertive alerts',
   );
   assert.match(
