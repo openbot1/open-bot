@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { safeMcpAppFrameError } from './mcpAppFrameErrorRedaction';
 
 /**
  * MCP App frame — host-side bridge (v1.09, Team T3).
@@ -182,7 +183,7 @@ export default function McpAppFrame({
         return;
       }
       if (type === 'app-error') {
-        setAppError(typeof rec['message'] === 'string' ? rec['message'] : t('mcpAppsTasks.appError'));
+        setAppError(safeMcpAppFrameError(rec['message'], t('mcpAppsTasks.appError')));
         return;
       }
       // app-request
@@ -218,7 +219,7 @@ export default function McpAppFrame({
         void Promise.resolve()
           .then(() => onGetData?.() ?? {})
           .then((data) => reply(data))
-          .catch((err: unknown) => reply(null, (err as Error).message));
+          .catch((err: unknown) => reply(null, safeMcpAppFrameError(err, t('mcpAppsTasks.appError'))));
         return;
       }
       if (action === 'link-open') {
@@ -246,7 +247,7 @@ export default function McpAppFrame({
         void Promise.resolve()
           .then(() => onToolCall?.(toolName, args) ?? null)
           .then((result) => reply(result))
-          .catch((err: unknown) => reply(null, (err as Error).message));
+          .catch((err: unknown) => reply(null, safeMcpAppFrameError(err, t('mcpAppsTasks.appError'))));
         return;
       }
     };
@@ -267,7 +268,7 @@ export default function McpAppFrame({
         <button type="button" onClick={() => onClose?.()}>{t('mcpAppsTasks.close')}</button>
       </header>
       {appError ? (
-        <p role="alert" style={{ margin: 0, padding: '6px 10px', background: '#fde8e8' }}>{appError}</p>
+        <p role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-app-frame-error" style={{ margin: 0, padding: '6px 10px', background: '#fde8e8' }}>{appError}</p>
       ) : null}
       <iframe
         ref={frameRef}
