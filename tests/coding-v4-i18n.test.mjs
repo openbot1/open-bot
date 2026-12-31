@@ -37,6 +37,8 @@ const CODING_V4_KEYS = [
   'codingV4.tokens',
   'codingV4.showDetail',
   'codingV4.hideDetail',
+  'codingV4.expandChildren',
+  'codingV4.collapseChildren',
   'codingV4.modelSwitch',
   'codingV4.currentModel',
   'codingV4.previousModel',
@@ -61,7 +63,7 @@ const placeholders = (s) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort(
 test('coding v4 keys exist in all 6 locales with matching placeholders', () => {
   const locales = LOCALE_NAMES.map(loadLocale);
   const en = locales[0];
-  assert.equal(CODING_V4_KEYS.length, 31);
+  assert.equal(CODING_V4_KEYS.length, 33);
   for (const key of CODING_V4_KEYS) {
     assert.ok(typeof en[key] === 'string' && en[key].length > 0, `missing en ${key}`);
     for (let i = 1; i < locales.length; i += 1) {
@@ -99,5 +101,12 @@ test('renderer: CodingV4SubagentTree has no hard-coded Vietnamese and uses exist
     assert.ok(typeof en[key] === 'string', `dynamic i18n key ${key} must exist`);
   }
   assert.ok(src.includes('CodingV4ModelSwitchBanner'), 'model-switch banner must be exported');
+  assert.ok(src.includes('aria-expanded={!collapsed.has(node.id)}'), 'the disclosure button owns expanded state');
+  assert.ok(src.includes('onClick={() => toggle(node.id)}'), 'the disclosure button has an independent toggle action');
+  assert.ok(src.includes('aria-label={t('), 'the disclosure button has a localized accessible name');
+  assert.ok(src.includes("collapsed.has(node.id) ? 'codingV4.expandChildren' : 'codingV4.collapseChildren'"), 'the accessible name reflects the current disclosure action');
+  assert.ok(src.includes('coding-v4-subagent-toggle-${node.id}'), 'the disclosure button has a stable test id');
+  assert.ok(!src.includes('aria-expanded={node.children.length > 0 ? !collapsed.has(node.id) : undefined}'), 'the selection button must not claim to control the tree');
+  assert.ok(!src.includes('<span onClick={(e) => { e.stopPropagation(); toggle(node.id); }}>'), 'the toggle must not be a clickable span nested in another button');
   assert.ok(!src.includes('dangerouslySetInnerHTML'), 'no unsafe rendering primitive');
 });

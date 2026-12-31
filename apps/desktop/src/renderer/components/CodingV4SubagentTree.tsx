@@ -183,21 +183,37 @@ export default function CodingV4SubagentTree({ snapshot, modelSwitch = null, onS
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {rows.map(({ node, depth }) => (
           <li key={node.id} style={{ marginLeft: depth * 16 }}>
+            {node.children.length > 0 && (
+              <button
+                type="button"
+                onClick={() => toggle(node.id)}
+                aria-expanded={!collapsed.has(node.id)}
+                aria-label={t(
+                  collapsed.has(node.id) ? 'codingV4.expandChildren' : 'codingV4.collapseChildren',
+                  { title: node.title },
+                )}
+                data-testid={`coding-v4-subagent-toggle-${node.id}`}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  cursor: 'pointer',
+                  padding: 0,
+                  marginRight: 4,
+                  font: 'inherit',
+                  color: 'inherit',
+                }}
+              >
+                {collapsed.has(node.id) ? '[+]' : '[-]'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => select(node.id)}
               style={{ background: 'none', border: 'none', cursor: 'pointer', textAlign: 'left', padding: 0 }}
-              aria-expanded={node.children.length > 0 ? !collapsed.has(node.id) : undefined}
             >
               <span style={{ color: STATUS_COLORS[node.status] }}>
                 {t(`codingV4.${node.status}`)}
               </span>
-              {' '}
-              {node.children.length > 0 && (
-                <span onClick={(e) => { e.stopPropagation(); toggle(node.id); }}>
-                  {collapsed.has(node.id) ? '[+]' : '[-]'}
-                </span>
-              )}
               {' '}
               <strong>{node.title}</strong>
               {` — ${node.progress}%`}
