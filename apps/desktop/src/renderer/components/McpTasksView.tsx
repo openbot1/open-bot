@@ -138,6 +138,7 @@ export default function McpTasksView({ onBack }: Props) {
       )}
       <p
         className={statusMessage !== '' ? 'empty' : undefined}
+        style={statusMessage === '' ? { margin: 0 } : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="true"
