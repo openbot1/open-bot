@@ -429,7 +429,7 @@ test('renderer: expanding the sidebar resets the controlled route scroll to its 
   assert.equal(await evalJs(`window.__mountSidebar(true)`), true, 'mounting Sidebar collapsed');
   await waitFor(bodyHas('Bot A'), 10_000, 'collapsed sidebar to mount');
 
-  const scrolled = await evalJs(`() => {
+  const scrolled = await evalJs(`(() => {
     const region = document.getElementById('workspace-sidebar-scroll');
     if (!region) return null;
     region.style.height = '48px';
@@ -438,7 +438,7 @@ test('renderer: expanding the sidebar resets the controlled route scroll to its 
     region.style.overflowY = 'auto';
     region.scrollTop = region.scrollHeight;
     return { scrollTop: region.scrollTop, scrollHeight: region.scrollHeight };
-  }`);
+  })()`);
   assert.ok(scrolled && scrolled.scrollHeight > 48 && scrolled.scrollTop > 0,
     'fixture starts with a real nonzero scroll offset before expanding');
 
