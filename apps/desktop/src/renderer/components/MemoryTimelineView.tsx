@@ -271,43 +271,43 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
                             data-testid="memory-timeline-detail"
                             style={{ marginTop: 6, padding: 10 }}
                           >
-                          <div className="row" style={{ justifyContent: 'space-between' }}>
-                            <strong>{t('memory.timeline.detailTitle')}</strong>
-                            <button
-                              type="button"
-                              className="btn secondary"
-                              onClick={() => setSelectedId(null)}
-                            >
-                              {t('memory.timeline.closeDetail')}
-                            </button>
-                          </div>
-                          {event.kind === 'consolidation' && event.run ? (
-                            <p>
-                              {t('memory.timeline.consolidationSummary', {
-                                merged: event.run.duplicatesMerged,
-                                superseded: event.run.losersSuperseded,
-                                swept: event.run.expiredSwept,
-                                promoted: event.run.dreamPromoted,
-                                before: event.run.scoreBefore,
-                                after: event.run.scoreAfter,
-                              })}
-                            </p>
-                          ) : (
-                            <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                              {event.content || '—'}
-                            </p>
-                          )}
-                          {event.kind === 'block-version' && (
-                            <button
-                              type="button"
-                              className="btn secondary"
-                              onClick={() => void restoreVersion(event)}
-                              disabled={restoring}
-                              data-testid={isSelected ? 'memory-timeline-restore' : undefined}
-                            >
-                              {restoring ? t('memory.timeline.restoring') : t('memory.timeline.restoreVersion')}
-                            </button>
-                          )}
+                            <div className="row" style={{ justifyContent: 'space-between' }}>
+                              <strong>{t('memory.timeline.detailTitle')}</strong>
+                              <button
+                                type="button"
+                                className="btn secondary"
+                                onClick={() => setSelectedId(null)}
+                              >
+                                {t('memory.timeline.closeDetail')}
+                              </button>
+                            </div>
+                            {event.kind === 'consolidation' && event.run ? (
+                              <p>
+                                {t('memory.timeline.consolidationSummary', {
+                                  merged: event.run.duplicatesMerged,
+                                  superseded: event.run.losersSuperseded,
+                                  swept: event.run.expiredSwept,
+                                  promoted: event.run.dreamPromoted,
+                                  before: event.run.scoreBefore,
+                                  after: event.run.scoreAfter,
+                                })}
+                              </p>
+                            ) : (
+                              <p style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                                {event.content || '—'}
+                              </p>
+                            )}
+                            {event.kind === 'block-version' && (
+                              <button
+                                type="button"
+                                className="btn secondary"
+                                onClick={() => void restoreVersion(event)}
+                                disabled={restoring}
+                                data-testid="memory-timeline-restore"
+                              >
+                                {restoring ? t('memory.timeline.restoring') : t('memory.timeline.restoreVersion')}
+                              </button>
+                            )}
                           </div>
                         ) : null}
                       </div>
