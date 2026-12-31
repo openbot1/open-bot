@@ -155,8 +155,11 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
                   ) : null}
                   {blocked ? ` — ${t('fleet.v29.delegationBlocked')}` : ''}
                 </button>
-                {isOpen && (
-                  <dl id={`a2a-peer-details-${peer.peerId}`} style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
+                <dl
+                  id={`a2a-peer-details-${peer.peerId}`}
+                  hidden={!isOpen}
+                  style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}
+                >
                     <dt>{t('fleet.v29.peerUrl')}</dt><dd style={{ margin: 0 }}>{peer.url}</dd>
                     <dt>{t('fleet.v29.peerVersion')}</dt><dd style={{ margin: 0 }}>{peer.version ?? '—'} (A2A {peer.protocolVersion ?? '1.0'})</dd>
                     <dt>{t('fleet.v29.peerSkills')}</dt><dd style={{ margin: 0 }}>{peer.skills.length > 0 ? peer.skills.join(', ') : '—'}</dd>
@@ -181,8 +184,7 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
                         <dd style={{ margin: 0 }}>{peer.verifyProblems.join('; ')}</dd>
                       </>
                     )}
-                  </dl>
-                )}
+                </dl>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   {onVerifyPeer && (
                     <button
