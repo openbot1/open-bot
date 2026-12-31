@@ -484,6 +484,11 @@ export class BotMemory {
               now,
             );
         });
+        if (threadId !== undefined) {
+          this.db
+            .prepare('UPDATE threads SET updatedAt = MAX(updatedAt, ?) WHERE id = ?')
+            .run(now, threadId);
+        }
         this.db.exec('COMMIT');
       } catch (err) {
         this.db.exec('ROLLBACK');
@@ -774,12 +779,17 @@ export class BotMemory {
   private listThreadsRaw(botId: string): ThreadItem[] {
     const rows = this.db
       .prepare(
-        `SELECT t.id, t.botId, t.title, t.titleCustom, t.createdAt, t.updatedAt,
+        `SELECT t.id, t.botId, t.title, t.titleCustom, t.createdAt,
+                CASE
+                  WHEN MAX(m.createdAt) IS NOT NULL AND MAX(m.createdAt) > t.updatedAt
+                    THEN MAX(m.createdAt)
+                  ELSE t.updatedAt
+                END AS updatedAt,
                 COUNT(m.id) AS messageCount
          FROM threads t LEFT JOIN messages m ON m.threadId = t.id
          WHERE t.botId = ?
          GROUP BY t.id
-         ORDER BY t.createdAt DESC, t.rowid DESC`,
+         ORDER BY updatedAt DESC, t.createdAt DESC, t.rowid DESC`,
       )
       .all(botId) as unknown as Array<{
       id: string;
