@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -92,6 +92,7 @@ function formatTime(ms: number | null, t: (key: string) => string): string {
 
 export default function FleetV27AutomationPanel({ panel }: { panel?: FleetV27AutomationPanelView }) {
   const t = useT();
+  const disclosureBaseId = useId();
   const view = useMemo(() => panel ?? demoFleetV27AutomationPanel(), [panel]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -112,6 +113,8 @@ export default function FleetV27AutomationPanel({ panel }: { panel?: FleetV27Aut
             <button
               type="button"
               onClick={() => setExpandedId(expandedId === tpl.id ? null : tpl.id)}
+              aria-expanded={expandedId === tpl.id}
+              aria-controls={`${disclosureBaseId}-template-${encodeURIComponent(tpl.id)}`}
               style={{ all: 'unset', cursor: 'pointer', display: 'block', width: '100%' }}
             >
               <strong>{tpl.name}</strong>
@@ -120,12 +123,16 @@ export default function FleetV27AutomationPanel({ panel }: { panel?: FleetV27Aut
                 {t(`fleet.v27.category.${tpl.category}`)} · {tpl.defaultCron}
               </span>
             </button>
-            {expandedId === tpl.id ? (
+            <div
+              id={`${disclosureBaseId}-template-${encodeURIComponent(tpl.id)}`}
+              hidden={expandedId !== tpl.id}
+              style={{ display: expandedId === tpl.id ? 'block' : 'none' }}
+            >
               <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 12px', fontSize: 13 }}>
                 <dt>{t('fleet.v27.templateId')}</dt><dd style={{ margin: 0 }}>{tpl.id}</dd>
                 <dt>{t('fleet.v27.defaultCron')}</dt><dd style={{ margin: 0 }}>{tpl.defaultCron}</dd>
               </dl>
-            ) : null}
+            </div>
           </li>
         ))}
       </ul>
