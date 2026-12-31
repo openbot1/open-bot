@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -130,6 +130,7 @@ export default function VoiceV24ToolTimersPanel({
   const t = useT();
   const [panel] = useState<VoiceV24ToolTimersPanelView>(() => panelProp ?? demoVoiceV24ToolTimersPanel());
   const [showAlerts, setShowAlerts] = useState(true);
+  const alertsRegionId = useId();
 
   return (
     <section aria-label={t('voice.v24.panel.title')}>
@@ -196,12 +197,21 @@ export default function VoiceV24ToolTimersPanel({
       )}
 
       <h3>
-        <button type="button" onClick={() => setShowAlerts((v) => !v)} aria-expanded={showAlerts}>
+        <button
+          type="button"
+          onClick={() => setShowAlerts((v) => !v)}
+          aria-expanded={showAlerts}
+          aria-controls={alertsRegionId}
+        >
           {t('voice.v24.panel.alerts')} ({panel.alerts.length})
         </button>
       </h3>
-      {showAlerts && (
-        panel.alerts.length === 0 ? (
+      <div
+        id={alertsRegionId}
+        hidden={!showAlerts}
+        style={{ display: showAlerts ? 'block' : 'none' }}
+      >
+        {panel.alerts.length === 0 ? (
           <p>{t('voice.v24.panel.noAlerts')}</p>
         ) : (
           <ul>
@@ -211,8 +221,8 @@ export default function VoiceV24ToolTimersPanel({
               </li>
             ))}
           </ul>
-        )
-      )}
+        )}
+      </div>
     </section>
   );
 }
