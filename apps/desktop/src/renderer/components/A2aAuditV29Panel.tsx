@@ -104,7 +104,12 @@ export default function A2aAuditV29Panel({ audit, pending, decided, onApprove, o
     <section aria-label={t('fleet.v29.auditTitle')} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h2 style={{ margin: 0 }}>{t('fleet.v29.auditTitle')}</h2>
       <p style={{ margin: 0, fontSize: 13, opacity: 0.8 }}>{view.summary}</p>
-      <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>
+      <p
+        role={view.chainOk ? 'status' : 'alert'}
+        aria-atomic="true"
+        data-testid="a2a-audit-chain-status"
+        style={{ margin: 0, fontSize: 13, fontWeight: 600 }}
+      >
         {view.chainOk ? t('fleet.v29.chainIntact') : `${t('fleet.v29.chainBroken')} (#${view.brokenSeq ?? '?'})`}
       </p>
       <div style={{ fontSize: 13 }}>
@@ -150,12 +155,22 @@ export default function A2aAuditV29Panel({ audit, pending, decided, onApprove, o
               </span>
               <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                 {onApprove && (
-                  <button type="button" onClick={() => onApprove(request.id)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                  <button
+                    type="button"
+                    aria-label={`${t('fleet.v29.approve')} — ${request.action} — ${request.peerId} — ${request.taskId}`}
+                    onClick={() => onApprove(request.id)}
+                    style={{ fontSize: 13, cursor: 'pointer' }}
+                  >
                     {t('fleet.v29.approve')}
                   </button>
                 )}
                 {onDeny && (
-                  <button type="button" onClick={() => onDeny(request.id)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                  <button
+                    type="button"
+                    aria-label={`${t('fleet.v29.deny')} — ${request.action} — ${request.peerId} — ${request.taskId}`}
+                    onClick={() => onDeny(request.id)}
+                    style={{ fontSize: 13, cursor: 'pointer' }}
+                  >
                     {t('fleet.v29.deny')}
                   </button>
                 )}

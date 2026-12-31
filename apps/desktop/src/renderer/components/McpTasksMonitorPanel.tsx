@@ -163,7 +163,7 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
         </label>
       </div>
       {error !== '' && (
-        <p className="error" data-testid="mcp-monitor-error">
+        <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-monitor-error">
           {error}
         </p>
       )}
