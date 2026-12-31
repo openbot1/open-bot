@@ -22,6 +22,7 @@ import type {
   ListBotToolsResultView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactAgentWorkflowError } from './agentWorkflowErrorRedaction';
 import './ToolsView.css';
 
 /** Essential communication tools — disabling one leaves the agent unable to ask the user back (see ESSENTIAL_TOOLS in toolFilter.ts). */
@@ -131,7 +132,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       if (!isCurrent()) return;
       setData(tools);
     } catch (e) {
-      if (isCurrent()) setError(e instanceof Error ? e.message : t('tools.loadError'));
+      if (isCurrent()) setError(redactAgentWorkflowError(e, t('tools.loadError')));
     } finally {
       if (isCurrent()) setLoading(false);
     }
@@ -143,7 +144,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
     } catch (e) {
       if (isCurrent()) {
         setSkillsData(null);
-        setSkillsError(e instanceof Error ? e.message : t('tools.skillsLoadError'));
+        setSkillsError(redactAgentWorkflowError(e, t('tools.skillsLoadError')));
       }
     }
   };
@@ -265,7 +266,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         setData(null);
         await refreshSelectedBot(targetBotId);
         if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
-          setError(e instanceof Error ? e.message : t('tools.toggleError'));
+          setError(redactAgentWorkflowError(e, t('tools.toggleError')));
         }
       }
     } finally {
@@ -312,7 +313,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
         setSkillsData(null);
         await refreshSelectedBot(targetBotId);
         if (mountedRef.current && selectedBotIdRef.current === targetBotId) {
-          setSkillsError(e instanceof Error ? e.message : t('tools.skillsToggleError'));
+          setSkillsError(redactAgentWorkflowError(e, t('tools.skillsToggleError')));
         }
       }
     } finally {
@@ -471,7 +472,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {error && (
         <>
-          <p className="error" role="alert">{error}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
           {/* v0.71 (audit): the tools load had a loading line and an
               error but no retry — switching bots was the only reload. */}
           <button className="btn secondary" data-testid="tools-retry" onClick={() => botId && reload(botId)}>
@@ -537,7 +538,7 @@ export default function ToolsView({ botId, botName, onBack }: Props) {
       )}
       {skillsError && (
         <>
-          <p className="error" role="alert">{skillsError}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{skillsError}</p>
           {/* v0.71 (audit): same retry as the tools load above — one
               load() reloads both lists. */}
           <button className="btn secondary" data-testid="tools-skills-retry" onClick={() => botId && reload(botId)}>
