@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { BotConfigLike, ComputerPlanView, ComputerQueueView, ComputerStatusView, ComputersProbeView, GuestAgentHealthView } from '../types';
 import { useT } from '../i18n/useT';
+import { redactComputerErrorMessage } from './computersErrorRedaction';
 import ComputerHostSummary from './ComputerHostSummary';
 import './ComputersView.css';
 
@@ -186,7 +187,7 @@ export default function ComputersView({ bots, onBack }: Props) {
     } catch (err) {
       if (isCurrent()) {
         setProbeStale(true);
-        if (!quiet) setError((err as Error).message || t('computers.loadError'));
+        if (!quiet) setError(redactComputerErrorMessage(err, t('computers.loadError')));
       }
     } finally {
       if (probeRequestGeneration.current === requestId) {
@@ -215,7 +216,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       if (!isCurrent()) return;
       if (list) setComputers((prev) => (sameJson(prev, list) ? prev : list));
     } catch (err) {
-      if (isCurrent() && !quiet) setActionError((err as Error).message || t('computers.actionError'));
+      if (isCurrent() && !quiet) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       // A mutation may invalidate this snapshot while IPC is in flight. Only
       // the request that owns the in-flight slot may release it; this also
@@ -275,7 +276,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       const data = await callOpenBot<ComputerQueueView>('computers:queue', 'getComputerQueue');
       if (data && isCurrent()) setQueue((prev) => (sameJson(prev, data) ? prev : data));
     } catch (err) {
-      if (isCurrent()) setActionError((err as Error).message || t('computers.actionError'));
+      if (isCurrent()) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     }
   }, [t]);
 
@@ -335,7 +336,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       if (!mountedRef.current) return;
       if (data) setPlan(data);
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       if (mountedRef.current) setPlanLoading(false);
     }
@@ -358,7 +359,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         await loadQueue();
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -386,7 +387,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         );
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -408,7 +409,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         );
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -432,7 +433,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         );
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -452,7 +453,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         await loadQueue();
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -479,7 +480,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         setQueue(data);
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -499,7 +500,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         setQueue(data);
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -520,7 +521,7 @@ export default function ComputersView({ bots, onBack }: Props) {
         );
       }
     } catch (err) {
-      if (mountedRef.current) setActionError((err as Error).message || t('computers.actionError'));
+      if (mountedRef.current) setActionError(redactComputerErrorMessage(err, t('computers.actionError')));
     } finally {
       releaseBusyAction();
     }
@@ -548,7 +549,7 @@ export default function ComputersView({ bots, onBack }: Props) {
       {(error || actionError || shedMessage || busy) && (
         <div className="computers-view__alerts">
           {error && (
-            <div className="computers-view__alert computers-view__alert--error" role="alert">
+            <div className="computers-view__alert computers-view__alert--error" role="alert" aria-live="assertive" aria-atomic="true">
               <span>{error}</span>
               <button type="button" className="btn secondary" onClick={() => void loadProbe()}>
                 {t('computers.retry')}
@@ -556,7 +557,7 @@ export default function ComputersView({ bots, onBack }: Props) {
             </div>
           )}
           {actionError && (
-            <p className="computers-view__alert computers-view__alert--error" role="alert">{actionError}</p>
+            <p className="computers-view__alert computers-view__alert--error" role="alert" aria-live="assertive" aria-atomic="true">{actionError}</p>
           )}
           {shedMessage && (
             <p className="computers-view__alert computers-view__alert--success" role="status" aria-live="polite">
@@ -833,8 +834,8 @@ export default function ComputersView({ bots, onBack }: Props) {
                       <br />
                       <small>{computer.backend} — {computer.backendDetail}</small>
                       {computer.lastError && (
-                        <p role="alert">
-                          <small>{computer.lastError}</small>
+                        <p role="status" aria-live="polite" aria-atomic="true">
+                          <small>{redactComputerErrorMessage(computer.lastError, t('computers.actionError'))}</small>
                         </p>
                       )}
                       {computer.state === 'paused' && computer.lastPauseReason && (
