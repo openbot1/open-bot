@@ -476,13 +476,19 @@ export class BotBoxManager {
         if (opts.stdin !== undefined) c.stdin?.end(opts.stdin);
         else c.stdin?.end();
       };
-      const fallbackToPlain = (): void => {
+      const fallbackToPlain = (backendDiagnostic = ''): void => {
         if (fellBack || settled) return;
         if (opts.requireIsolation) {
           settled = true;
           clearTimeout(timer);
           if (capPoll) clearInterval(capPoll);
-          reject(new Error(`Sandbox isolation required for box "${box.id}" but backend "${requested}" failed; refusing to run without isolation.`));
+          // Keep strict fail-closed behavior, but preserve a bounded backend
+          // setup diagnostic so CI can distinguish a missing binary from a
+          // namespace/kernel denial without ever retrying as an unsandboxed run.
+          const rawDiagnostic = backendDiagnostic || (backendSetupFailed(stderr) ? stderr : '');
+          const diagnostic = rawDiagnostic.trim().replace(/[\r\n\t]+/g, ' ').slice(0, 800);
+          const diagnosticSuffix = diagnostic ? ` Backend diagnostic: ${diagnostic}.` : '';
+          reject(new Error(`Sandbox isolation required for box "${box.id}" but backend "${requested}" failed.${diagnosticSuffix} Refusing to run without isolation.`));
           return;
         }
         fellBack = true;
@@ -521,7 +527,7 @@ export class BotBoxManager {
           // Spawn lỗi đồng bộ (vd binary backend không có) → fallback
           // chạy thường + ghi rõ (không throw — caller vẫn nhận result).
           this.warn(`box ${box.id}: spawn ${requested} lỗi (${(err as Error).message}) — fallback chạy thường.`);
-          fallbackToPlain();
+          fallbackToPlain((err as Error).message);
           return;
         }
         child = next;
@@ -538,7 +544,7 @@ export class BotBoxManager {
             (isolation.kind === 'bwrap' || isolation.kind === 'unshare' || isolation.kind === 'sandbox-exec')
           ) {
             this.warn(`box ${box.id}: backend ${isolation.kind} lỗi (${err.message}) — fallback chạy thường.`);
-            fallbackToPlain();
+            fallbackToPlain(err.message);
             return;
           }
           finish(next);
@@ -649,8 +655,12 @@ export class BotBoxManager {
         argv: ['unshare', '--user', '--map-root-user', '--pid', '--fork', command, ...args],
         isolation: {
           kind: 'unshare',
-          isolated: true,
-          detail: 'unshare (user + pid namespace — không giam mount)',
+          // User/PID namespaces do not isolate the host filesystem. Keep this
+          // usable for non-sensitive BotBox callers, but never treat it as a
+          // filesystem boundary for Workspace.exec or snapshot protection.
+          isolated: false,
+          detail: 'unshare (user + pid namespace only — no mount/filesystem isolation)',
+          warning: 'unshare does not isolate the host filesystem; protected workspace execution refuses this backend.',
         },
       };
     }

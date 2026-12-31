@@ -21,7 +21,7 @@ trước, cloud desktop để sau.
 | OS | Backend | Cách ly thật? | Ghi chú |
 |----|---------|---------------|---------|
 | Linux + `bwrap` | bubblewrap | ✅ mount + pid namespace, workspace bind riêng | Cần cài `bubblewrap` (`apt-get install bubblewrap`). **Đã kiểm chứng trên VM này (Ubuntu 24.04)**: chạy được cả dạng thường và `--unshare-user`. |
-| Linux + `unshare` | user + pid namespace | ⚠️ yếu hơn bwrap | Không giam mount; `/proc` vẫn của host (mount proc bị chặn trong VM này). Fallback khi không có bwrap. |
+| Linux + `unshare` | user + pid namespace | ❌ không phải filesystem boundary | Không giam mount; `/proc` vẫn của host. Có thể dùng bởi caller BotBox không yêu cầu isolation, nhưng `Workspace.exec` từ chối backend này. |
 | Linux không có cả hai | chạy thường | ❌ | Chỉ có thư mục riêng + env allow-list + timeout/cap ghi. |
 | macOS + `sandbox-exec` | Seatbelt profile | ⚠️ theo profile | Profile cơ bản: cấm ghi file ngoài workspace/tmp của box. **Chưa kiểm chứng trên macOS thật.** |
 | macOS không có `sandbox-exec` | chạy thường | ❌ | Như trên. |
@@ -29,8 +29,13 @@ trước, cloud desktop để sau.
 
 **Quy tắc vàng**: `BoxRunResult.isolation.isolated === false` + cảnh báo rõ
 trong log khi chạy thường. Không bao giờ báo "đã cách ly" khi chưa có công cụ.
-Khi backend spawn lỗi giữa chừng, `runInBox` fallback chạy thường **một lần**
-và ghi rõ trong result (không throw âm thầm, không giả vờ).
+`Workspace.exec` luôn gọi `runInBox(..., { requireIsolation: true })`: lệnh
+workspace chỉ chạy với filesystem boundary thật (Linux `bwrap`, macOS
+Seatbelt hoặc container backend); unshare-only và host fallback bị từ chối
+trước khi spawn. Caller dùng `BotBoxManager` trực tiếp có thể chọn chạy không
+cách ly nếu không bật `requireIsolation`, nhưng kết quả luôn báo rõ.
+Khi backend spawn lỗi giữa chừng, `runInBox` chỉ fallback chạy thường **một lần**
+nếu caller không yêu cầu isolation; với `requireIsolation`, nó từ chối thay vì fallback.
 
 **Backend lỗi setup (sóng B):** spawn thành công nhưng backend tự thoát
 lỗi trước khi exec tool — vd bwrap lúc máy tải nặng: `bwrap: Creating new
