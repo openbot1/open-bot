@@ -546,7 +546,7 @@ export default function HarnessV2View({ bots, onBack }: Props) {
                       {latest && (
                         <div>
                           {t('harness2.latestRun')}: {statusLabel(latest.status)} ({latest.attempt}/{latest.maxAttempts})
-                          {latest.error ? ` — ${latest.error.slice(0, 200)}` : ''}
+                          {latest.error ? ` — ${redactHarnessV2ErrorMessage(latest.error, t('harness2.loadError')).slice(0, 200)}` : ''}
                         </div>
                       )}
                     </div>
