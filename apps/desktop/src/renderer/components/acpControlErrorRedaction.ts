@@ -24,3 +24,13 @@ export function redactAcpControlError(value: unknown, redactedMessage = REDACTED
   ) return redactedMessage;
   return message;
 }
+
+/** Normalize unknown IPC/CLI rejection shapes before display-only ACP redaction. */
+export function safeAcpControlError(error: unknown, fallback: string, redactedMessage = REDACTED_ACP_CONTROL_ERROR): string {
+  const message = error instanceof Error
+    ? error.message
+    : typeof error === 'string'
+      ? error
+      : fallback;
+  return redactAcpControlError(message.trim() ? message : fallback, redactedMessage);
+}
