@@ -265,11 +265,12 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
                         hidden={!isSelected}
                         style={{ display: isSelected ? 'block' : 'none' }}
                       >
-                        <div
-                          className="card"
-                          data-testid={isSelected ? 'memory-timeline-detail' : undefined}
-                          style={{ marginTop: 6, padding: 10 }}
-                        >
+                        {isSelected ? (
+                          <div
+                            className="card"
+                            data-testid="memory-timeline-detail"
+                            style={{ marginTop: 6, padding: 10 }}
+                          >
                           <div className="row" style={{ justifyContent: 'space-between' }}>
                             <strong>{t('memory.timeline.detailTitle')}</strong>
                             <button
@@ -307,7 +308,8 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
                               {restoring ? t('memory.timeline.restoring') : t('memory.timeline.restoreVersion')}
                             </button>
                           )}
-                        </div>
+                          </div>
+                        ) : null}
                       </div>
                     </li>
                   );
