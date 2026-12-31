@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { V26PanelView } from '@open-bot/core';
 
@@ -91,6 +91,11 @@ function budgetLabel(status: string, t: (key: string) => string): string {
 export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
   const t = useT();
   const view = useMemo(() => panel ?? demoMemoryV26PanelViewLocal(), [panel]);
+  const disclosureBaseId = useId();
+  const blocksRegionId = `${disclosureBaseId}-blocks`;
+  const conflictsRegionId = `${disclosureBaseId}-conflicts`;
+  const auditRegionId = `${disclosureBaseId}-audit`;
+  const archiveRegionId = `${disclosureBaseId}-archive`;
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [showBlocks, setShowBlocks] = useState(true);
   const [showConflicts, setShowConflicts] = useState(true);
@@ -163,16 +168,23 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
             <option value="custom">{t('memoryV26.kindCustom')}</option>
           </select>
         </label>
-        <button type="button" onClick={() => setShowBlocks((v) => !v)} style={{ marginLeft: 'auto' }}>
+        <button
+          type="button"
+          onClick={() => setShowBlocks((v) => !v)}
+          aria-expanded={showBlocks}
+          aria-controls={blocksRegionId}
+          style={{ marginLeft: 'auto' }}
+        >
           {showBlocks ? t('memoryV26.hideBlocks') : t('memoryV26.showBlocks')}
         </button>
       </div>
 
-      {showBlocks ? (
+      <div id={blocksRegionId} hidden={!showBlocks} style={{ display: showBlocks ? 'block' : 'none' }}>
         <ul style={{ margin: 0, padding: 0, listStyle: 'none', fontSize: 13, border: '1px solid var(--border, #ddd)', borderRadius: 8, paddingLeft: 8, paddingRight: 8 }}>
           {visibleRows.map((row) => {
             const ratio = row.maxTokens > 0 ? Math.min(1, row.tokens / row.maxTokens) : 0;
             const barColor = row.budgetStatus === 'over' ? '#c0392b' : row.budgetStatus === 'warn' ? '#d68910' : '#2e7d32';
+            const detailsId = `${disclosureBaseId}-block-${encodeURIComponent(row.id)}`;
             return (
               <li key={row.id} style={{ padding: '6px 0', borderBottom: '1px solid var(--border, #eee)' }}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -181,7 +193,13 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
                     [{row.kind}] v{row.version} · {t('memoryV26.owner')}: {row.ownerBotId} · {row.attachedBotIds.length} {t('memoryV26.attachedBots')}
                     {row.readOnly ? ` · ${t('memoryV26.readOnly')}` : ''}
                   </span>
-                  <button type="button" onClick={() => setExpandedBlock((v) => (v === row.id ? null : row.id))} style={{ marginLeft: 'auto' }}>
+                  <button
+                    type="button"
+                    onClick={() => setExpandedBlock((v) => (v === row.id ? null : row.id))}
+                    aria-expanded={expandedBlock === row.id}
+                    aria-controls={detailsId}
+                    style={{ marginLeft: 'auto' }}
+                  >
                     {expandedBlock === row.id ? t('memoryV26.hideDetails') : t('memoryV26.showDetails')}
                   </button>
                 </div>
@@ -203,17 +221,21 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
                 <div style={{ fontSize: 12, opacity: 0.75, marginTop: 2 }}>
                   {t('memoryV26.updatedBy')}: {row.updatedBy} · {row.updatedAt}
                 </div>
-                {expandedBlock === row.id ? (
+                <div
+                  id={detailsId}
+                  hidden={expandedBlock !== row.id}
+                  style={{ display: expandedBlock === row.id ? 'block' : 'none' }}
+                >
                   <pre style={{ margin: '6px 0 0', padding: 8, fontSize: 12, whiteSpace: 'pre-wrap', wordBreak: 'break-word', background: 'var(--background, transparent)', border: '1px solid var(--border, #eee)', borderRadius: 6 }}>
                     {row.preview}
                   </pre>
-                ) : null}
+                </div>
               </li>
             );
           })}
           {visibleRows.length === 0 ? <li style={{ padding: '6px 0' }}>{t('memoryV26.empty')}</li> : null}
         </ul>
-      ) : null}
+      </div>
 
       {view.hiddenBlocks > 0 ? (
         <p style={{ margin: 0, fontSize: 12, opacity: 0.8 }}>
@@ -225,11 +247,17 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
         <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
           <header style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <strong>{t('memoryV26.conflictsTitle', { count: view.openConflicts.length })}</strong>
-            <button type="button" onClick={() => setShowConflicts((v) => !v)} style={{ marginLeft: 'auto' }}>
+            <button
+              type="button"
+              onClick={() => setShowConflicts((v) => !v)}
+              aria-expanded={showConflicts}
+              aria-controls={conflictsRegionId}
+              style={{ marginLeft: 'auto' }}
+            >
               {showConflicts ? t('memoryV26.hideDetails') : t('memoryV26.showDetails')}
             </button>
           </header>
-          {showConflicts ? (
+          <div id={conflictsRegionId} hidden={!showConflicts} style={{ display: showConflicts ? 'block' : 'none' }}>
             <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
               {view.openConflicts.map((c) => (
                 <li key={c.id}>
@@ -237,18 +265,24 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
                 </li>
               ))}
             </ul>
-          ) : null}
+          </div>
         </article>
       ) : null}
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
         <header style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <strong>{t('memoryV26.auditTitle')}</strong>
-          <button type="button" onClick={() => setShowAudit((v) => !v)} style={{ marginLeft: 'auto' }}>
+          <button
+            type="button"
+            onClick={() => setShowAudit((v) => !v)}
+            aria-expanded={showAudit}
+            aria-controls={auditRegionId}
+            style={{ marginLeft: 'auto' }}
+          >
             {showAudit ? t('memoryV26.hideDetails') : t('memoryV26.showDetails')}
           </button>
         </header>
-        {showAudit ? (
+        <div id={auditRegionId} hidden={!showAudit} style={{ display: showAudit ? 'block' : 'none' }}>
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {view.recentAudit.map((e) => (
               <li key={e.id}>
@@ -257,17 +291,23 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
             ))}
             {view.recentAudit.length === 0 ? <li>{t('memoryV26.auditEmpty')}</li> : null}
           </ul>
-        ) : null}
+        </div>
       </article>
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
         <header style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <strong>{t('memoryV26.archiveTitle')}</strong>
-          <button type="button" onClick={() => setShowArchive((v) => !v)} style={{ marginLeft: 'auto' }}>
+          <button
+            type="button"
+            onClick={() => setShowArchive((v) => !v)}
+            aria-expanded={showArchive}
+            aria-controls={archiveRegionId}
+            style={{ marginLeft: 'auto' }}
+          >
             {showArchive ? t('memoryV26.hideDetails') : t('memoryV26.showDetails')}
           </button>
         </header>
-        {showArchive ? (
+        <div id={archiveRegionId} hidden={!showArchive} style={{ display: showArchive ? 'block' : 'none' }}>
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {view.recentArchive.map((e) => (
               <li key={e.id}>
@@ -276,7 +316,7 @@ export default function MemoryV26Panel({ panel }: { panel?: V26PanelView }) {
             ))}
             {view.recentArchive.length === 0 ? <li>{t('memoryV26.archiveEmpty')}</li> : null}
           </ul>
-        ) : null}
+        </div>
       </article>
     </section>
   );
