@@ -34,6 +34,24 @@ test('Planner workspace retains the main-branch responsive instrument-panel layo
   assert.match(STYLES, /:focus-visible/);
 });
 
+
+test('Planner operation failures are redacted into assertive errors, not success notices', () => {
+  assert.ok(COMPONENT.includes("import { redactPlanErrorMessage, redactPlanErrorText } from './planErrorRedaction';"));
+  assert.equal(
+    (COMPONENT.match(/setError\\(redactPlanErrorMessage\\(e, t\\('planner\\.(?:createError|actionError)'\\)\\)\\);/g) ?? []).length,
+    7,
+    'all seven exception display paths use canonical display-only redaction',
+  );
+  assert.ok(COMPONENT.includes("setError(t('planner.loadError'))"), 'coordinator load failure uses localized error feedback');
+  assert.doesNotMatch(COMPONENT, /setNotice\\(e instanceof Error \\? e\\.message/);
+  assert.ok(COMPONENT.includes("redactPlanErrorText(step.error, t('planner.actionError'))"), 'stored step errors are redacted at render time');
+  assert.ok(COMPONENT.includes("redactPlanErrorText(stuckShown.detail, t('planner.actionError'))"), 'stuck diagnostics are redacted at render time');
+  assert.match(COMPONENT, /className="plan-workspace__error error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="plan-error"/);
+  assert.match(COMPONENT, /className="plan-workspace__notice" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(STYLES, /\\.plan-workspace__error[^}]*border-left:2px solid var\\(--danger\\)/);
+  assert.match(STYLES, /\\.plan-workspace__step-error[^}]*color:var\\(--danger\\)/);
+});
+
 test('Planner keeps the existing create, dispatch, recovery and step actions', () => {
   for (const id of [
     'plan-create',
