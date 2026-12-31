@@ -101,6 +101,28 @@ test('threads: create/list/rename/delete/load — one bot, many threads', () => 
   }
 });
 
+test('threads: a resumed older conversation moves first and exposes its last activity time', async () => {
+  const mem = new BotMemory(tmpDir());
+  try {
+    const older = mem.createThread('bot-a', 'Older conversation');
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const newer = mem.createThread('bot-a', 'Newer conversation');
+    assert.equal(mem.listThreads('bot-a')[0].id, newer.id);
+
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    mem.saveMessage('bot-a', 'assistant', 'A resumed conversation received a reply.', older.id);
+
+    const listed = mem.listThreads('bot-a');
+    assert.equal(listed[0].id, older.id, 'recent activity outranks creation time');
+    assert.ok(
+      Date.parse(listed[0].updatedAt) > Date.parse(newer.updatedAt),
+      'the effective updatedAt includes the most recent message timestamp',
+    );
+  } finally {
+    mem.close();
+  }
+});
+
 test('threads: default-thread migration keeps legacy history (no message lost)', () => {
   const dir = tmpDir();
   const mem = new BotMemory(dir);
