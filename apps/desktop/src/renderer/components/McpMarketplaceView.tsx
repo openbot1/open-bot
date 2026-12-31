@@ -1083,6 +1083,7 @@ export default function McpMarketplaceView({ botId, botName, onBack }: Props) {
                 type="button"
                 className="btn secondary"
                 aria-expanded={expanded}
+                aria-label={`${expanded ? t('mcp.hideTools') : t('mcp.viewTools')}: ${server.name}`}
                 aria-controls={toolsRegionId}
                 disabled={probing}
                 onClick={() => void toggleTools(server)}
