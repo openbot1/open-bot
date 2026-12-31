@@ -139,6 +139,8 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
               <li key={peer.peerId}>
                 <button
                   type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`a2a-peer-details-${peer.peerId}`}
                   onClick={() => setExpanded(isOpen ? null : peer.peerId)}
                   style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: 13, textAlign: 'left' }}
                 >
@@ -153,8 +155,11 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
                   ) : null}
                   {blocked ? ` — ${t('fleet.v29.delegationBlocked')}` : ''}
                 </button>
-                {isOpen && (
-                  <dl style={{ margin: '4px 0 0', fontSize: 13, display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}>
+                <dl
+                  id={`a2a-peer-details-${peer.peerId}`}
+                  hidden={!isOpen}
+                  style={{ margin: '4px 0 0', fontSize: 13, display: isOpen ? 'grid' : 'none', gridTemplateColumns: 'auto 1fr', gap: '2px 10px' }}
+                >
                     <dt>{t('fleet.v29.peerUrl')}</dt><dd style={{ margin: 0 }}>{peer.url}</dd>
                     <dt>{t('fleet.v29.peerVersion')}</dt><dd style={{ margin: 0 }}>{peer.version ?? '—'} (A2A {peer.protocolVersion ?? '1.0'})</dd>
                     <dt>{t('fleet.v29.peerSkills')}</dt><dd style={{ margin: 0 }}>{peer.skills.length > 0 ? peer.skills.join(', ') : '—'}</dd>
@@ -179,16 +184,25 @@ export default function A2aPeerRegistryV29Panel({ panel, onVerifyPeer, onRemoveP
                         <dd style={{ margin: 0 }}>{peer.verifyProblems.join('; ')}</dd>
                       </>
                     )}
-                  </dl>
-                )}
+                </dl>
                 <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
                   {onVerifyPeer && (
-                    <button type="button" onClick={() => onVerifyPeer(peer.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      aria-label={`${t('fleet.v29.verifyCard')} — ${peer.name} (${peer.peerId})`}
+                      onClick={() => onVerifyPeer(peer.peerId)}
+                      style={{ fontSize: 13, cursor: 'pointer' }}
+                    >
                       {t('fleet.v29.verifyCard')}
                     </button>
                   )}
                   {onRemovePeer && (
-                    <button type="button" onClick={() => onRemovePeer(peer.peerId)} style={{ fontSize: 13, cursor: 'pointer' }}>
+                    <button
+                      type="button"
+                      aria-label={`${t('fleet.v29.removePeer')} — ${peer.name} (${peer.peerId})`}
+                      onClick={() => onRemovePeer(peer.peerId)}
+                      style={{ fontSize: 13, cursor: 'pointer' }}
+                    >
                       {t('fleet.v29.removePeer')}
                     </button>
                   )}
