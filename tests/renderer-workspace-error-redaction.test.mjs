@@ -106,7 +106,7 @@ test('display sanitization does not mutate objects or replace any host payload b
     assert.ok(file.source.includes('window.openBot.'), file.name + ' retains existing host integration');
     const expectedCalls = file.count + (file.name === 'InternetDataView.tsx' ? 1 : 0);
     assert.equal(
-      (file.source.match(/redactWorkspaceErrorMessage\\(/g) ?? []).length,
+      (file.source.match(/redactWorkspaceErrorMessage\(/g) ?? []).length,
       expectedCalls,
       file.name + ' uses the wrapper only at the declared display sinks',
     );
