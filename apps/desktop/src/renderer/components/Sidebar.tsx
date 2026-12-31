@@ -246,7 +246,7 @@ export default function Sidebar({ activeView, onOpenChat, bots, selectedBotId, o
 
   const threadDate = (thread: ThreadView) => {
     try {
-      return new Date(thread.createdAt).toLocaleDateString();
+      return new Date(thread.updatedAt).toLocaleDateString();
     } catch {
       return '';
     }
