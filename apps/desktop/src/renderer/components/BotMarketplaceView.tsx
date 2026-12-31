@@ -345,6 +345,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                 type="button"
                 className="btn secondary"
                 aria-expanded={expandedVersionsId === entry.id}
+                aria-label={`${t('botMarketplace.versions')}: ${entry.name}`}
                 aria-controls={`${versionsDisclosureBaseId}-versions-${encodeURIComponent(entry.id)}`}
                 onClick={() => void handleToggleVersions(entry)}
               >
