@@ -23,6 +23,7 @@ import type {
   InternetWatchChangedPayloadView,
 } from '../types';
 import { useT } from '../i18n/useT';
+import { redactInternetErrorMessage, redactInternetStatusMessage } from './internetDataErrorRedaction';
 
 interface Props {
   onBack: () => void;
@@ -62,7 +63,7 @@ export default function InternetDataView({ onBack }: Props) {
     try {
       setData(await window.openBot.getInternetData());
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setLoading(false);
     }
@@ -93,7 +94,7 @@ export default function InternetDataView({ onBack }: Props) {
       setFeedTitle('');
       setNotice(t('internet.subscribed', { count: String(result.itemCount) }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setBusy(false);
     }
@@ -107,7 +108,7 @@ export default function InternetDataView({ onBack }: Props) {
       setData(await window.openBot.unsubscribeInternetFeed(feed));
       setNotice(t('internet.unsubscribed'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setBusy(false);
     }
@@ -128,7 +129,7 @@ export default function InternetDataView({ onBack }: Props) {
       const fresh = await window.openBot.getInternetData();
       setData(fresh);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setReadingFeedId(null);
     }
@@ -150,7 +151,7 @@ export default function InternetDataView({ onBack }: Props) {
       setWatchUrl('');
       setNotice(t('internet.watchAdded'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setBusy(false);
     }
@@ -164,7 +165,7 @@ export default function InternetDataView({ onBack }: Props) {
       setData(await window.openBot.removeInternetWatch(watch));
       setNotice(t('internet.watchRemoved'));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setBusy(false);
     }
@@ -183,7 +184,7 @@ export default function InternetDataView({ onBack }: Props) {
         changed: String(changed),
       }));
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('internet.loadError'));
+      setError(redactInternetErrorMessage(e, t('internet.loadError')));
     } finally {
       setCheckingWatchId(null);
     }
@@ -208,7 +209,7 @@ export default function InternetDataView({ onBack }: Props) {
         </p>
       )}
       {loading && <p>{t('internet.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
       {notice && <p>{notice}</p>}
       <div className="row" style={{ gap: 8, marginBottom: 12 }}>
         <button
@@ -349,7 +350,7 @@ export default function InternetDataView({ onBack }: Props) {
                       ? ` — ${t('internet.lastChanged', { time: formatTime(watch.lastChangedAt) })}`
                       : ''}
                   </div>
-                  {watch.lastError && <div className="error">{watch.lastError}</div>}
+                  {watch.lastError && <div className="error" role="status" aria-live="polite" aria-atomic="true">{redactInternetStatusMessage(watch.lastError)}</div>}
                 </div>
                 <div className="row" style={{ gap: 8, flexShrink: 0 }}>
                   <button
