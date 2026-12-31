@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type { V27PanelView } from '@open-bot/core';
 
@@ -100,6 +100,12 @@ type StatusFilter = 'all' | 'active' | 'superseded' | 'expired';
 export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
   const t = useT();
   const view = useMemo(() => panel ?? demoMemoryV27PanelViewLocal(), [panel]);
+  const disclosureBaseId = useId();
+  const factsRegionId = `${disclosureBaseId}-facts`;
+  const entitiesRegionId = `${disclosureBaseId}-entities`;
+  const episodesRegionId = `${disclosureBaseId}-episodes`;
+  const blocksRegionId = `${disclosureBaseId}-blocks`;
+  const historyRegionId = `${disclosureBaseId}-history`;
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [showFacts, setShowFacts] = useState(true);
   const [showEntities, setShowEntities] = useState(true);
@@ -147,11 +153,12 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
       ) : null}
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
-        <button type="button" onClick={() => setShowFacts((v) => !v)} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+        <button type="button" onClick={() => setShowFacts((v) => !v)}
+          aria-expanded={showFacts}
+          aria-controls={factsRegionId} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
           {t('memoryV27.topFacts')} ({visibleFacts.length})
         </button>
-        {showFacts ? (
-          <>
+        <div id={factsRegionId} hidden={!showFacts} style={{ display: showFacts ? 'block' : 'none' }}>
             <label style={{ display: 'block', marginTop: 8, fontSize: 12 }}>
               {t('memoryV27.current')}:{' '}
               <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
@@ -170,15 +177,16 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
               ))}
               {visibleFacts.length === 0 ? <li>{t('memoryV27.noResults')}</li> : null}
             </ul>
-          </>
-        ) : null}
+        </div>
       </article>
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
-        <button type="button" onClick={() => setShowEntities((v) => !v)} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+        <button type="button" onClick={() => setShowEntities((v) => !v)}
+          aria-expanded={showEntities}
+          aria-controls={entitiesRegionId} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
           {t('memoryV27.topEntities')} ({view.topEntities.length})
         </button>
-        {showEntities ? (
+        <div id={entitiesRegionId} hidden={!showEntities} style={{ display: showEntities ? 'block' : 'none' }}>
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {view.topEntities.map((e) => (
               <li key={e.id}>
@@ -188,14 +196,16 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
             ))}
             {view.topEntities.length === 0 ? <li>{t('memoryV27.noResults')}</li> : null}
           </ul>
-        ) : null}
+        </div>
       </article>
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
-        <button type="button" onClick={() => setShowEpisodes((v) => !v)} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+        <button type="button" onClick={() => setShowEpisodes((v) => !v)}
+          aria-expanded={showEpisodes}
+          aria-controls={episodesRegionId} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
           {t('memoryV27.recentEpisodes')} ({view.recentEpisodes.length})
         </button>
-        {showEpisodes ? (
+        <div id={episodesRegionId} hidden={!showEpisodes} style={{ display: showEpisodes ? 'block' : 'none' }}>
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {view.recentEpisodes.map((e) => (
               <li key={e.id}>
@@ -204,14 +214,16 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
             ))}
             {view.recentEpisodes.length === 0 ? <li>{t('memoryV27.noResults')}</li> : null}
           </ul>
-        ) : null}
+        </div>
       </article>
 
       <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
-        <button type="button" onClick={() => setShowBlocks((v) => !v)} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+        <button type="button" onClick={() => setShowBlocks((v) => !v)}
+          aria-expanded={showBlocks}
+          aria-controls={blocksRegionId} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
           {t('memoryV27.blocks')} ({view.blocks.length})
         </button>
-        {showBlocks ? (
+        <div id={blocksRegionId} hidden={!showBlocks} style={{ display: showBlocks ? 'block' : 'none' }}>
           <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
             {view.blocks.map((b) => (
               <li key={b.blockId}>
@@ -222,15 +234,17 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
             ))}
             {view.blocks.length === 0 ? <li>{t('memoryV27.noResults')}</li> : null}
           </ul>
-        ) : null}
+        </div>
       </article>
 
       {view.history.length > 0 ? (
         <article style={{ border: '1px solid var(--border, #ddd)', borderRadius: 8, padding: '8px 10px' }}>
-          <button type="button" onClick={() => setShowHistory((v) => !v)} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
+          <button type="button" onClick={() => setShowHistory((v) => !v)}
+          aria-expanded={showHistory}
+          aria-controls={historyRegionId} style={{ fontWeight: 600, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}>
             {t('memoryV27.history')} ({view.history.length})
           </button>
-          {showHistory ? (
+          <div id={historyRegionId} hidden={!showHistory} style={{ display: showHistory ? 'block' : 'none' }}>
             <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 13 }}>
               {view.history.map((h) => (
                 <li key={h.factId}>
@@ -238,7 +252,7 @@ export default function MemoryV27Panel({ panel }: { panel?: V27PanelView }) {
                 </li>
               ))}
             </ul>
-          ) : null}
+          </div>
         </article>
       ) : null}
     </section>
