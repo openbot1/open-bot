@@ -12,6 +12,7 @@ test('A2A peer disclosure exposes its expanded state and controls the matching d
   assert.ok(source.includes('aria-controls={`a2a-peer-details-${peer.peerId}`}'));
   assert.ok(source.includes('id={`a2a-peer-details-${peer.peerId}`}'));
   assert.ok(source.includes('hidden={!isOpen}'));
+  assert.ok(source.includes("display: isOpen ? 'grid' : 'none'"));
   assert.doesNotMatch(source, /\{isOpen && \(\s*<dl/);
   assert.ok(source.includes('onClick={() => setExpanded(isOpen ? null : peer.peerId)}'));
 });
