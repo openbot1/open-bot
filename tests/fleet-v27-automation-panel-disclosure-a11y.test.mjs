@@ -23,7 +23,7 @@ test('Fleet v27 automation template disclosures expose expanded state and persis
 test('Fleet v27 template disclosure preserves the existing detail, suggestion and automation surfaces', () => {
   for (const snippet of [
     'view.templates.map((tpl) => (',
-    "t('fleet.v27.category.",
+    'fleet.v27.category.',
     'tpl.description',
     'tpl.defaultCron',
     "t('fleet.v27.templateId')",
