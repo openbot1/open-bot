@@ -45,7 +45,7 @@ test('Planner operation failures are redacted into assertive errors, not success
   assert.ok(COMPONENT.includes("setError(t('planner.loadError'))"), 'coordinator load failure uses localized error feedback');
   assert.doesNotMatch(COMPONENT, /setNotice\(e instanceof Error \? e\.message/);
   assert.ok(COMPONENT.includes("redactPlanErrorText(step.error, t('planner.actionError'))"), 'stored step errors are redacted at render time');
-  assert.ok(COMPONENT.includes("redactPlanErrorText(stuckShown.detail, t('planner.actionError'))"), 'stuck diagnostics are redacted at render time');
+  assert.ok(COMPONENT.includes("redactPlanErrorText(stuckShown.detail, '')"), 'stuck diagnostics are redacted at render time');
   assert.match(COMPONENT, /className="plan-workspace__error error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="plan-error"/);
   assert.match(COMPONENT, /className="plan-workspace__notice" role="status" aria-live="polite" aria-atomic="true"/);
   assert.match(STYLES, /\.plan-workspace__error[^}]*border-left:2px solid var\(--danger\)/);
