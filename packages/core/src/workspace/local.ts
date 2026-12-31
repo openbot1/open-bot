@@ -1,16 +1,17 @@
 /**
  * Local workspace backend (v1.03, Đội T4).
  *
- * Backend `local`: chạy trong BotBoxManager hiện có (xem
- * sandbox/box.ts) — thư mục riêng + env allow-list + bwrap/unshare
- * khi có, chạy thường + cảnh báo rõ khi không có. Không phá API cũ:
- * box được tạo 1-1 với workspace (botId của box = `ws-<workspaceId>`),
- * mọi giới hạn per-run (timeout/cap ghi/cap output) lấy từ quota của
- * workspace mỗi lần exec — đổi quota không cần tạo lại box.
+ * Backend `local` chạy qua BotBoxManager (xem sandbox/box.ts), với
+ * workspace riêng và env allow-list. Mọi Workspace.exec đều đặt
+ * `requireIsolation: true`: chỉ chấp nhận filesystem isolation thật
+ * (Linux bwrap hoặc macOS Seatbelt theo backend); unshare-only và
+ * plain-host fallback đều bị từ chối trước khi spawn.
  *
- * Giới hạn prlimit (CPU/RAM/process — xem sandbox/types.ts) là
- * box-level nên chỉ áp lúc tạo box; quota đổi sau đó vẫn được enforce
- * ở tầng Workspace (cửa sổ sử dụng + kiểm tra đĩa sau mỗi lần chạy).
+ * Box được tạo 1-1 với workspace (botId của box = `ws-<workspaceId>`).
+ * Giới hạn per-run (timeout/cap ghi/cap output) lấy từ quota workspace
+ * mỗi lần exec — đổi quota không cần tạo lại box. Giới hạn prlimit
+ * (CPU/RAM/process — xem sandbox/types.ts) là box-level nên chỉ áp lúc
+ * tạo box; quota đổi sau đó vẫn được enforce ở tầng Workspace.
  */
 
 import * as fs from 'node:fs';
@@ -112,6 +113,10 @@ export class LocalWorkspaceBackend implements WorkspaceBackend {
         : { maxOutputChars: meta.quota.maxOutputChars }),
       ...(opts.stdin !== undefined ? { stdin: opts.stdin } : {}),
       ...(opts.envValues !== undefined ? { envValues: opts.envValues } : {}),
+      // Workspace file/snapshot integrity depends on commands being unable
+      // to rewrite manager-owned parent paths. Never run a local workspace
+      // command through unshare-only or plain-host fallback.
+      requireIsolation: true,
     });
     const filesDir = this.filesDir(meta.id);
     return {
