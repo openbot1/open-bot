@@ -99,8 +99,10 @@ test('event-type filters and payload disclosures expose their interactive state'
     view.includes("aria-label={\`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}\`}"),
     'payload disclosure name identifies its event type and sequence',
   );
-  assert.match(view, /aria-controls=\{[^}]*run-replay-payload-/);
-  assert.match(view, /id=\{[^}]*run-replay-payload-/);
+  assert.ok(view.includes('const payloadRegionBaseId = useId();'));
+  assert.ok(view.includes('const payloadId = `${payloadRegionBaseId}-event-${event.seq}`;'));
+  assert.ok(view.includes('aria-controls={payloadId}'));
+  assert.ok(view.includes('id={payloadId}'));
 });
 
 

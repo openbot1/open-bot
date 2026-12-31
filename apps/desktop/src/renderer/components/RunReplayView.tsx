@@ -16,7 +16,7 @@
  * preload is not ready yet it returns null and the UI reports
  * "unavailable" instead of crashing.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type {
   RunLogEventView,
   RunLogMetaView,
@@ -226,6 +226,7 @@ interface Props {
 
 export default function RunReplayView({ onBack }: Props) {
   const t = useT();
+  const payloadRegionBaseId = useId();
   const [runs, setRuns] = useState<RunLogMetaView[]>([]);
   const [runsLoading, setRunsLoading] = useState(false);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
@@ -769,6 +770,7 @@ export default function RunReplayView({ onBack }: Props) {
                       {events.map((event) => {
                         const key = `${event.runId}:${event.seq}`;
                         const isOpen = expanded.has(key);
+                        const payloadId = `${payloadRegionBaseId}-event-${event.seq}`;
                         return (
                           <li key={key} className="run-replay-event">
                             <div className="run-replay-event-header">
@@ -789,7 +791,7 @@ export default function RunReplayView({ onBack }: Props) {
                                 className="btn secondary"
                                 aria-expanded={isOpen}
                                 aria-label={`${isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')} — ${event.type} #${event.seq}`}
-                                aria-controls={`run-replay-payload-${event.seq}`}
+                                aria-controls={payloadId}
                                 onClick={() => toggleExpanded(key)}
                               >
                                 {isOpen ? t('runlog.hidePayload') : t('runlog.showPayload')}
@@ -803,14 +805,17 @@ export default function RunReplayView({ onBack }: Props) {
                                 {t('runlog.forkFromHere')}
                               </button>
                             </div>
-                            {isOpen && (
-                              <pre
-                                className="run-replay-event-payload"
-                                id={`run-replay-payload-${event.seq}`}
-                              >
-                                {JSON.stringify(safeDisplayPayload(event.payload), null, 2)}
-                              </pre>
-                            )}
+                            <div
+                              id={payloadId}
+                              hidden={!isOpen}
+                              style={{ display: isOpen ? 'block' : 'none' }}
+                            >
+                              {isOpen ? (
+                                <pre className="run-replay-event-payload">
+                                  {JSON.stringify(safeDisplayPayload(event.payload), null, 2)}
+                                </pre>
+                              ) : null}
+                            </div>
                           </li>
                         );
                       })}
