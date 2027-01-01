@@ -196,12 +196,20 @@ test('v18 tools: guarded block edit + rollback + drift/snapshots/audit', async (
 test('v18 tools: correct + timeline + snapshot at (T, R)', async () => {
   const { tools, store } = boundTools();
   const fact = seedFact(store, 'An', 'lives_in', 'Hà Nội');
+  // Define a correction one minute after the fact becomes valid. Build both
+  // event-time snapshots around that boundary and the record-time snapshot
+  // after the persisted fact, so the test is independent of the host year.
+  const correctedAt = new Date(Date.parse(fact.validFrom) + 60_000).toISOString();
+  const beforeCorrectionAt = new Date(Date.parse(correctedAt) - 1).toISOString();
+  const afterCorrectionAt = new Date(Date.parse(correctedAt) + 1).toISOString();
+  const recordedAtAfterCorrection = new Date(Date.parse(fact.createdAt) + 60_000).toISOString();
+  const recordedAtBeforeFact = new Date(Date.parse(fact.createdAt) - 1).toISOString();
   const corrected = await run(tools, 'memory_v18_correct', {
     action: 'correct',
     oldFactId: fact.id,
     newObjectText: 'Đà Nẵng',
     reason: 'An đã chuyển nhà',
-    correctedAt: '2026-11-16T00:00:00.000Z',
+    correctedAt,
     ...SCOPE,
   });
   assert.ok(corrected.includes('Da hieu chinh fact'));
@@ -217,23 +225,22 @@ test('v18 tools: correct + timeline + snapshot at (T, R)', async () => {
   assert.ok(timeline.includes('Đà Nẵng'));
   assert.ok(timeline.includes('An đã chuyển nhà'));
   const snap = await run(tools, 'memory_v18_snapshot', {
-    at: '2026-03-01T00:00:00.000Z',
-    recordedAt: '2027-06-01T00:00:00.000Z',
+    at: beforeCorrectionAt,
+    recordedAt: recordedAtAfterCorrection,
     ...SCOPE,
   });
   assert.ok(snap.includes('Anh chup tri thuc'));
-  // At T = 2026-03-01 the correction (made "now", 2026-11-16) had not
-  // happened yet, so the snapshot shows the old value, Hà Nội.
+  // Immediately before the correction's effective time, the old value remains true.
   assert.ok(snap.includes('Hà Nội'));
   const snapAfter = await run(tools, 'memory_v18_snapshot', {
-    at: '2027-01-01T00:00:00.000Z',
-    recordedAt: '2027-06-01T00:00:00.000Z',
+    at: afterCorrectionAt,
+    recordedAt: recordedAtAfterCorrection,
     ...SCOPE,
   });
   assert.ok(snapAfter.includes('Đà Nẵng'));
   const emptySnap = await run(tools, 'memory_v18_snapshot', {
-    at: '2026-03-01T00:00:00.000Z',
-    recordedAt: '2020-01-01T00:00:00.000Z',
+    at: beforeCorrectionAt,
+    recordedAt: recordedAtBeforeFact,
     ...SCOPE,
   });
   assert.ok(emptySnap.includes('Khong co fact nao'));
