@@ -283,6 +283,14 @@ export class FleetServiceManager {
   private async onChildExit(workspace: FleetWorkspace, tracked: TrackedService): Promise<void> {
     // Start chưa từng thành công: start() đã/đang báo lỗi — không restart.
     if (tracked.state !== 'running' || tracked.disposed) return;
+    // Worker exits with code 0 only after its graceful SIGTERM/SIGINT
+    // shutdown. Another manager may have stopped it by the persisted PID;
+    // do not mistake that intentional cross-process stop for a crash.
+    if (tracked.child.exitCode === 0) {
+      tracked.state = 'stopped';
+      tracked.lastError = undefined;
+      return;
+    }
     tracked.state = 'error';
     tracked.lastError = `fleet service thoát bất ngờ (code ${tracked.child.exitCode ?? 'unknown'}).`;
     // Tối đa FLEET_SERVICE_MAX_RESTARTS lần restart TÍNH TỪ LẦN CHẠY ĐẦU:
