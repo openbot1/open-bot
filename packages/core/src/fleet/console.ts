@@ -251,9 +251,9 @@ function appendFleetConsoleMutationPhase(
 }
 
 /**
- * Persist a console directory mutation only after its audit intent is durable.
+ * Persist a console directory mutation only after its audit intent has been synchronously appended.
  * If the applied event cannot be appended, restore the previous atomic snapshot.
- * A durable unresolved intent remains when state compensation or its resolution
+ * An unresolved intent event remains when state compensation or its resolution
  * cannot be completed, so the caller receives an operation id to investigate.
  */
 function commitFleetConsoleUsersChange<T>(
@@ -284,7 +284,7 @@ function commitFleetConsoleUsersChange<T>(
     try {
       appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'failed');
     } catch {
-      // The durable intent still records the requested operation; state was not replaced.
+      // The appended intent event still records the requested operation; state was not replaced.
     }
     throw stateError;
   }
@@ -298,7 +298,7 @@ function commitFleetConsoleUsersChange<T>(
       try {
         appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'needs-recovery');
       } catch {
-        // The initial intent remains durable and carries the operation id.
+        // The appended intent event remains visible and carries the operation id.
       }
       throw new Error(
         `Fleet Console operation ${operationId} could not be audited or rolled back; manual reconciliation is required.`,
@@ -308,7 +308,7 @@ function commitFleetConsoleUsersChange<T>(
     try {
       appendFleetConsoleMutationPhase(rootDir, mutationAudit, operationId, 'rolled-back');
     } catch {
-      // State is restored. The initial durable intent remains visible for reconciliation.
+      // State is restored. The initial intent event remains visible for reconciliation.
     }
     throw new Error(`Fleet Console operation ${operationId} was rolled back because audit confirmation failed.`);
   }

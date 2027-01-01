@@ -217,7 +217,7 @@ test('overview: unmeasured usage is null, never faked to zero', () => {
 });
 
 
-test('console: audit intent write failure refuses every users-directory mutation before changing state', () => {
+test('console: intent append failure refuses every users-directory mutation before changing state', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
   fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
@@ -291,7 +291,7 @@ test('console: failure to append applied event restores the prior directory and 
   assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
 });
 
-test('console: state-save failure after durable intent writes a failed resolution', () => {
+test('console: state-save failure after intent append writes a failed resolution', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
   fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
@@ -319,7 +319,7 @@ test('console: state-save failure after durable intent writes a failed resolutio
 });
 
 
-test('console: failed rollback leaves a durable needs-recovery intent with before/after digests', () => {
+test('console: failed rollback leaves a needs-recovery intent with before/after digests', () => {
   const dir = tmpDir();
   const fleetConsole = new FleetConsole(dir);
   fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
