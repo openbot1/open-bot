@@ -22,7 +22,7 @@ test('Task Panel keeps one persistent polite live region for loading and settled
   const panelStart = COMPONENT.indexOf('return (');
   const liveStart = COMPONENT.indexOf('<span\n          className="task-panel__live-status"');
   const liveEnd = COMPONENT.indexOf('</span>', liveStart);
-  const emptyConditionStart = COMPONENT.indexOf('{!loading && tasks.length === 0 && (');
+  const emptyConditionStart = COMPONENT.indexOf('{!loading && !error && tasks.length === 0 && (');
   assert.ok(panelStart >= 0 && liveStart > panelStart && liveEnd > liveStart, 'live region is mounted in the panel header');
   assert.ok(emptyConditionStart > liveEnd, 'the live region is outside the conditional visible empty-state branch');
   const liveRegion = COMPONENT.slice(liveStart, liveEnd);
@@ -31,7 +31,7 @@ test('Task Panel keeps one persistent polite live region for loading and settled
   assert.match(liveRegion, /aria-atomic="true"/);
   assert.match(
     liveRegion,
-    /\{loading \? t\('task\.loading'\) : tasks\.length === 0 \? \[t\('task\.emptyLine1'\), t\('task\.emptyLine2'\)\]\.join\(' '\) : ''\}/,
+    /\{loading \? t\('task\.loading'\) : error \? '' : tasks\.length === 0 \? \[t\('task\.emptyLine1'\), t\('task\.emptyLine2'\)\]\.join\(' '\) : ''\}/,
     'loading and settled-empty copy update the same mounted node',
   );
   assert.equal((COMPONENT.match(/role="status"/g) ?? []).length, 1, 'the empty paragraph does not create a second conditional live region');
@@ -39,7 +39,7 @@ test('Task Panel keeps one persistent polite live region for loading and settled
 
 test('Task Panel exposes its visible empty state only after loading settles', () => {
   const emptyState = COMPONENT.match(
-    /\{!loading && tasks\.length === 0 && \(\s*<p className="empty">[\s\S]*?<\/p>\s*\)\}/,
+    /\{!loading && !error && tasks\.length === 0 && \(\s*<p className="empty">[\s\S]*?<\/p>\s*\)\}/,
   )?.[0];
   assert.ok(emptyState, 'empty-state copy is guarded by the settled condition');
   assert.match(emptyState, /t\('task\.emptyLine1'\)/);

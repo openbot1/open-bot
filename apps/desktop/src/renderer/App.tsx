@@ -127,6 +127,7 @@ export default function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [tasks, setTasks] = useState<TaskView[]>([]);
   const [tasksLoading, setTasksLoading] = useState(false);
+  const [tasksError, setTasksError] = useState(false);
   const [showTasks, setShowTasks] = useState(false);
   const [sessionToolsOpen, setSessionToolsOpen] = useState(false);
   const [view, setView] = useState<'chat' | 'dashboard' | 'planner' | 'settings' | 'marketplace' | 'bot-marketplace' | 'plugin-marketplace' | 'mcp' | 'mcp-apps' | 'mcp-tasks' | 'team' | 'agent-teams' | 'agent-teams-v2' | 'agent-teams-v3' | 'computers' | 'fleet' | 'fleet-console' | 'skills' | 'memory' | 'automations' | 'agui' | 'harness2' | 'traces' | 'eventlog' | 'voice-sessions' | 'runlog' | 'event-stream' | 'eval-harness' | 'eval-v111' | 'eval-fleet' | 'plans' | 'a2a' | 'group' | 'channels' | 'tools' | 'connected-apps' | 'canvas' | 'internet-data' | 'mcp-tasks-monitor' | 'doctor-team' | 'acp-control'>('chat');
@@ -461,12 +462,16 @@ export default function App() {
     const isCurrent = () =>
       tasksLoadSeq.current === seq && selectedBotIdRef.current === botId;
     if (!isCurrent()) return;
+    setTasksError(false);
     setTasksLoading(true);
     try {
       const list = await window.openBot.listTasks(botId);
       if (isCurrent()) setTasks(list);
     } catch {
-      if (isCurrent()) setTasks([]);
+      if (isCurrent()) {
+        setTasks([]);
+        setTasksError(true);
+      }
     } finally {
       if (isCurrent()) setTasksLoading(false);
     }
@@ -2099,7 +2104,7 @@ export default function App() {
             </div>
             {showTasks && selectedBot && (
               <div style={{ width: 340, borderLeft: '1px solid var(--border)', background: 'var(--bg-panel)', overflow: 'hidden' }}>
-                <TaskPanel tasks={tasks} loading={tasksLoading} onRefresh={() => void loadTasks(selectedBot.id)} />
+                <TaskPanel tasks={tasks} loading={tasksLoading} error={tasksError} onRefresh={() => void loadTasks(selectedBot.id)} />
               </div>
             )}
           </>

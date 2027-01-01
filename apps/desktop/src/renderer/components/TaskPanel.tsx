@@ -5,10 +5,11 @@ import './TaskPanel.css';
 interface Props {
   tasks: TaskView[];
   loading: boolean;
+  error?: boolean;
   onRefresh: () => void;
 }
 
-export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
+export default function TaskPanel({ tasks, loading, error = false, onRefresh }: Props) {
   const t = useT();
   return (
     <div className="panel">
@@ -21,13 +22,18 @@ export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
           aria-atomic="true"
           data-testid="task-panel-live-status"
         >
-          {loading ? t('task.loading') : tasks.length === 0 ? [t('task.emptyLine1'), t('task.emptyLine2')].join(' ') : ''}
+          {loading ? t('task.loading') : error ? '' : tasks.length === 0 ? [t('task.emptyLine1'), t('task.emptyLine2')].join(' ') : ''}
         </span>
         <button className="btn secondary task-panel__refresh" onClick={onRefresh} disabled={loading}>
           {t('task.refresh')}
         </button>
       </div>
-      {!loading && tasks.length === 0 && (
+      {!loading && error && (
+        <p className="task-panel__error" role="alert">
+          {t('app.loadBotsError')}
+        </p>
+      )}
+      {!loading && !error && tasks.length === 0 && (
         <p className="empty">
           {t('task.emptyLine1')}
           <br />
