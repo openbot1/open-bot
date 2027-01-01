@@ -187,6 +187,10 @@ test('manager: manager khác process dừng được service theo pid đã lưu 
     assert.equal(managerB.getStatus(created.id).service.state, 'stopped');
     // PID thật đã chết.
     assert.throws(() => process.kill(pid, 0));
+    // The original manager observes the graceful exit and must not auto-restart
+    // the worker while manager B is about to start its replacement.
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    assert.equal(manager.getStatus(created.id).service.state, 'stopped');
     // Restart từ manager B cũng chạy được.
     const restarted = await managerB.restartService(created.id, 'root');
     assert.equal(restarted.service.state, 'running');

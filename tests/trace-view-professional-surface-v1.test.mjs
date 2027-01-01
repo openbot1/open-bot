@@ -316,6 +316,25 @@ async function captureViewport({ width, height, mobile, filename }) {
   return { ...metrics, file: filename };
 }
 
+async function captureLoadingStatusAccessibility() {
+  await cdpCall('Accessibility.enable');
+  const ax = await cdpCall('Accessibility.getFullAXTree');
+  await cdpCall('DOM.enable');
+  const documentNode = await cdpCall('DOM.getDocument', { depth: 0, pierce: true });
+  const target = await cdpCall('DOM.querySelector', {
+    nodeId: documentNode.root.nodeId,
+    selector: '[data-testid="trace-loading-announcement"]',
+  });
+  assert.ok(target.nodeId, 'persistent Trace loading announcement remains mounted');
+  const described = await cdpCall('DOM.describeNode', { nodeId: target.nodeId });
+  const statusNode = (ax.nodes ?? []).find((node) => node.backendDOMNodeId === described.node.backendNodeId);
+  assert.equal(statusNode?.role?.value, 'status', 'Trace loading announcement maps to AX status');
+  const property = (name) => statusNode.properties?.find((item) => item.name === name)?.value?.value;
+  assert.equal(property('live'), 'polite');
+  assert.equal(property('atomic'), true);
+  return { statusNodeCount: (ax.nodes ?? []).filter((node) => node.role?.value === 'status').length, statusNode };
+}
+
 test.before(async () => {
   if (!hasDisplay) return;
   await launchHarness();
@@ -328,6 +347,7 @@ test.after(async () => {
 });
 
 test('Trace Inspector renders every span and stays readable on desktop and phone', { skip: !hasDisplay }, async () => {
+  const accessibility = await captureLoadingStatusAccessibility();
   assert.equal(await evalJs(`(() => {
     const button = document.querySelector('.trace-list__button');
     if (!button) return false;
@@ -387,6 +407,7 @@ test('Trace Inspector renders every span and stays readable on desktop and phone
         revision: process.env.TRACE_VIEW_HEAD_SHA || null,
         view: 'Trace Inspector',
         captures: { desktop, phone },
+        accessibility,
         assertions: {
           desktopViewportMatches: desktop.viewportWidth === 1440 && desktop.viewportHeight === 900,
           phoneViewportMatches: phone.viewportWidth === 390 && phone.viewportHeight === 844,

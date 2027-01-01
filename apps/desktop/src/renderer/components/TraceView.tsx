@@ -83,11 +83,17 @@ export default function TraceView({ onBack, botId }: Props) {
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState('');
+  const [loadingAnnouncement, setLoadingAnnouncement] = useState('');
   const listRequestId = useRef(0);
   const detailRequestId = useRef(0);
   const mountedRef = useRef(false);
   const pendingListFocusTraceIdRef = useRef<string | null>(null);
   const listButtonRefs = useRef(new Map<string, HTMLButtonElement>());
+
+  // Populate the already-mounted live region after mount and on every list/detail loading transition.
+  useEffect(() => {
+    setLoadingAnnouncement(loading || detailLoading ? t('trace.loading') : '');
+  }, [loading, detailLoading, t]);
 
   // The selected trace detail replaces the list in the DOM. Restore keyboard
   // focus to the exact row that opened it when returning to the list.
@@ -187,10 +193,13 @@ export default function TraceView({ onBack, botId }: Props) {
           <p className="trace-view__intro">{t('trace.intro')}</p>
         </div>
       </header>
-      {loading && <p className="trace-view__loading" role="status">{t('trace.loading')}</p>}
+      <p className="trace-view__loading-announcement" role="status" aria-live="polite" aria-atomic="true" data-testid="trace-loading-announcement">
+        {loadingAnnouncement}
+      </p>
+      {loading && <p className="trace-view__loading" aria-hidden="true">{t('trace.loading')}</p>}
       {error && <p className="error trace-view__error" role="alert" data-testid="trace-load-error">{error}</p>}
       {detailLoading && !selected && (
-        <p className="trace-view__loading" role="status">{t('trace.loading')}</p>
+        <p className="trace-view__loading" aria-hidden="true">{t('trace.loading')}</p>
       )}
 
       {!selected && !loading && traces.length === 0 && !error && (
@@ -268,7 +277,7 @@ export default function TraceView({ onBack, botId }: Props) {
             {t('trace.spanCount', { count: String(selected.spans.length) })}
             {totalTokens(selected) > 0 && <> · {t('trace.tokens', { count: String(totalTokens(selected)) })}</>}
           </p>
-          {detailLoading && <p>{t('trace.loading')}</p>}
+          {detailLoading && <p aria-hidden="true">{t('trace.loading')}</p>}
           {selected.spans.length === 0 && !detailLoading && <p className="empty">{t('trace.noSpans')}</p>}
           <ul className="task-list trace-span-list">
             {[...selected.spans]
