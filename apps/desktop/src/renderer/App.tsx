@@ -385,6 +385,7 @@ export default function App() {
       // the rows predate the assistant message main has not saved yet
       // (see sendInFlightRef). A later load sees the saved rows.
       if (sendInFlightRef.current?.botId === botId) return;
+      setLoadError('');
       setMessages(rows);
     } catch {
       if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
