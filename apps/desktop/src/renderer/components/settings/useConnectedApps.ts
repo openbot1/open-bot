@@ -463,24 +463,30 @@ export function useConnectedApps(): ConnectedAppsData {
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      if (mountedRef.current) setComposioBusy(false);
     }
   };
 
   const clearComposioUserId = async () => {
+    if (!mountedRef.current) return;
     setComposioBusy(true);
     setComposioError('');
     try {
       const state = await callOpenBot<ComposioStateView>('composio:clear-user-id', 'clearComposioUserId');
-      // v0.89c: back to 'local-user' — the old connection status no longer applies.
+      if (!mountedRef.current) return;
+      // Returning to 'local-user' invalidates checks against the previous account.
+      composioConnectionRequestRef.current += 1;
+      setComposioConnectionChecking(false);
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      if (mountedRef.current) setComposioBusy(false);
     }
   };
 
