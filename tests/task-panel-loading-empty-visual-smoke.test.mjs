@@ -194,13 +194,26 @@ test('Task Panel loading and settled empty states preserve one live region in re
   const loadingStyle = await evalJs(`(() => { const node = document.querySelector(${JSON.stringify(region)}); const rect = node.getBoundingClientRect(); const style = getComputedStyle(node); return { width: rect.width, height: rect.height, position: style.position, display: style.display, visibility: style.visibility }; })()`);
   assert.equal(loadingStyle.width, 1); assert.equal(loadingStyle.height, 1);
   assert.equal(loadingStyle.position, 'absolute'); assert.notEqual(loadingStyle.display, 'none'); assert.notEqual(loadingStyle.visibility, 'hidden');
-  const horizontalOverflow = { loading: {}, empty: {} };
+  const horizontalOverflow = { loading: {}, error: {}, empty: {} };
   for (const viewport of [{ width: 1440, height: 900, mobile: false, key: 'desktop' }, { width: 390, height: 844, mobile: true, key: 'phone' }]) {
     await capture(viewport.width, viewport.height, viewport.mobile, `task-panel-loading-${viewport.key === 'desktop' ? 'desktop-1440x900' : 'mobile-390x844'}.png`);
     horizontalOverflow.loading[viewport.key] = await evalJs('document.documentElement.scrollWidth > window.innerWidth');
   }
   const loadingAx = await cdpCall('Accessibility.getFullAXTree');
   fs.writeFileSync(path.join(outputDir, 'task-panel-loading-ax-tree.json'), JSON.stringify(loadingAx.nodes ?? [], null, 2) + '\n');
+  assert.equal(await evalJs('window.__failTaskPanelLoad()'), true, 'show a task load failure');
+  await waitFor("!!document.querySelector('.task-panel__error[role=alert]')", 15_000, 'visible task load error alert');
+  assert.equal(await evalJs("!!document.querySelector('.empty')"), false, 'load failure must not masquerade as a successful empty result');
+  assert.equal(await evalJs(`document.querySelector(${JSON.stringify(region)})?.textContent.trim()`), '', 'the alert owns failure announcement without duplicating it in the polite status region');
+  assert.equal(await evalJs("document.querySelector('.btn.secondary')?.disabled"), false, 'refresh remains available after failure');
+  const errorAx = await cdpCall('Accessibility.getFullAXTree');
+  const alertNodes = (errorAx.nodes ?? []).filter((node) => node.role?.value === 'alert');
+  assert.equal(alertNodes.length, 1, 'Chromium accessibility tree exposes one alert for the failure');
+  fs.writeFileSync(path.join(outputDir, 'task-panel-error-ax-tree.json'), JSON.stringify(errorAx.nodes ?? [], null, 2) + '\\n');
+  for (const viewport of [{ width: 1440, height: 900, mobile: false, key: 'desktop' }, { width: 390, height: 844, mobile: true, key: 'phone' }]) {
+    await capture(viewport.width, viewport.height, viewport.mobile, `task-panel-error-${viewport.key === 'desktop' ? 'desktop-1440x900' : 'mobile-390x844'}.png`);
+    horizontalOverflow.error[viewport.key] = await evalJs('document.documentElement.scrollWidth > window.innerWidth');
+  }
   assert.equal(await evalJs('window.__settleTaskPanelLoad()'), true, 'settle the deferred loading fixture');
   await waitFor(`document.querySelector(${JSON.stringify(region)}) === window.__taskPanelLiveRegion && document.querySelector(${JSON.stringify(region)})?.textContent.trim().length > 0 && document.querySelector('.task-list')?.getAttribute('aria-busy') === 'false' && !!document.querySelector('.empty')`, 15_000, 'same live region with settled empty state');
   assert.equal(await evalJs(`document.querySelectorAll(${JSON.stringify(region)}).length`), 1, 'exactly one live-region node remains mounted');
@@ -220,14 +233,14 @@ test('Task Panel loading and settled empty states preserve one live region in re
   }
   const evidence = {
     headSha, runtime: 'real Electron / Chromium DevTools Protocol', component: 'TaskPanel',
-    states: ['initial loading', 'settled empty result'],
+    states: ['initial loading', 'failed load with alert', 'settled empty result'],
     screenshots: [
       'task-panel-loading-desktop-1440x900.png', 'task-panel-loading-mobile-390x844.png',
-      'task-panel-empty-desktop-1440x900.png', 'task-panel-empty-mobile-390x844.png',
+      'task-panel-error-desktop-1440x900.png', 'task-panel-error-mobile-390x844.png',\n      'task-panel-empty-desktop-1440x900.png', 'task-panel-empty-mobile-390x844.png',
     ],
     viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
     liveRegion: { role: 'status', ariaLive: 'polite', ariaAtomic: true },
-    liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,
+    liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,\n    errorAlertCount: alertNodes.length,
     horizontalOverflow, chromiumStatusNodes: statusNodes.length, spokenScreenReaderAcceptance: false,
   };
   fs.writeFileSync(path.join(outputDir, 'task-panel-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
