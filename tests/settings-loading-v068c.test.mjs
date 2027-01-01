@@ -63,6 +63,7 @@ const vi = JSON.parse(readFileSync(join(localesDir, 'vi.json'), 'utf-8'));
 const en = JSON.parse(readFileSync(join(localesDir, 'en.json'), 'utf-8'));
 
 const VIEW = readFileSync(join(components, 'SettingsView.tsx'), 'utf-8');
+const AUTH_LOADER = readFileSync(join(components, 'settingsAuthLoad.ts'), 'utf-8');
 const SHARED = readFileSync(join(components, 'settings/settingsShared.ts'), 'utf-8');
 const GENERAL = readFileSync(join(components, 'SettingsGeneralTab.tsx'), 'utf-8');
 const BOT_MODEL = readFileSync(join(components, 'SettingsBotModelTab.tsx'), 'utf-8');
@@ -119,7 +120,6 @@ test('view: every loader clears its flag in a finally (a throw can never stick l
   const setters = [
     'setUsageLoading(false)',
     'setVaultLoading(false)',
-    'setAuthLoading(false)',
     'setRegistryLoading(false)',
     'setOllamaLoading(false)',
     'setPluginsLoading(false)',
@@ -131,6 +131,7 @@ test('view: every loader clears its flag in a finally (a throw can never stick l
   for (const setter of setters) {
     assert.ok(VIEW.includes(setter), `view must contain ${setter}`);
   }
+  assert.ok(AUTH_LOADER.includes('if (isCurrent() && showLoading) setAuthLoading(false)'), 'auth loader must clear first-load state only for the current request');
   // Spot-check the finally placement for two loaders: the false-set
   // must come after the IPC call inside the same function.
   const usageFinally = VIEW.indexOf('setUsageLoading(false)');
