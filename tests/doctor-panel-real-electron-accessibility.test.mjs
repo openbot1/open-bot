@@ -12,6 +12,7 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ELECTRON = path.join(REPO, 'node_modules', 'electron', 'dist', 'electron');
 const hasDisplay = Boolean(process.env.DISPLAY);
 const expectedHead = process.env.DOCTOR_PANEL_EXPECTED_HEAD_SHA ?? '';
+const evidenceEnabled = process.env.UI_VISUAL_EVIDENCE === '1';
 const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'open-bot-doctor-evidence-'));
 const profileDir = path.join(tempRoot, 'profile');
 const bundlePath = path.join(tempRoot, 'bundle.js');
@@ -52,19 +53,29 @@ async function axSnapshot() {
   const nodes = tree.nodes ?? [];
   const statuses = nodes.filter((node) => node.role?.value === 'status');
   assert.equal(statuses.length, 1, 'DoctorPanel exposes exactly one persistent status region');
+  const property = (name) => statuses[0].properties?.find((item) => item.name === name)?.value?.value;
+  const live = property('live');
+  const atomic = property('atomic');
+  assert.equal(live, 'polite', 'DoctorPanel status region announces politely in the AX tree');
+  assert.equal(atomic, true, 'DoctorPanel status region is atomic in the AX tree');
   return {
     statusRoleCount: statuses.length,
     statusName: statuses[0].name?.value ?? '',
+    statusLive: live,
+    statusAtomic: atomic,
     alertRoleCount: nodes.filter((node) => node.role?.value === 'alert').length,
   };
 }
 async function capture(name, viewport) {
-  if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
+  const ax = await axSnapshot();
+  if (!evidenceEnabled) {
+    states.push({ name, viewport, ax });
+    return;
+  }
   const shot = await cdpCall('Page.captureScreenshot', { format: 'png', fromSurface: true, captureBeyondViewport: false });
   assert.ok(shot.data, 'Chromium returned screenshot bytes');
   fs.mkdirSync(artifactDir, { recursive: true });
   fs.writeFileSync(path.join(artifactDir, name + '.png'), Buffer.from(shot.data, 'base64'));
-  const ax = await axSnapshot();
   states.push({ name, viewport, ax, capturedAt: new Date().toISOString() });
 }
 async function connectElectron() {
@@ -162,7 +173,11 @@ test.after(async () => {
 });
 
 test('real Electron DoctorPanel exposes idle, running, result and error states to screenshots and Chromium AX', { skip: !hasDisplay }, async () => {
-  assert.match(expectedHead, /^[0-9a-f]{40}$/, 'evidence must pin the exact pull request head');
+  if (evidenceEnabled) {
+    assert.match(expectedHead, /^[0-9a-f]{40}$/, 'evidence must pin the exact pull request head');
+  } else if (expectedHead) {
+    assert.match(expectedHead, /^[0-9a-f]{40}$/, 'optional exact-head pin must be a full SHA');
+  }
   await waitFor('document.querySelector("[data-testid=doctor-live-status]") !== null', 'persistent status region');
   const idle = await axSnapshot();
   assert.equal(await evaluate('document.querySelector("[data-testid=doctor-run]").disabled'), false);
@@ -207,23 +222,34 @@ test('real Electron DoctorPanel exposes idle, running, result and error states t
   await sleep(250);
   await capture('doctor-missing-handler-phone-390x844', '390x844');
 
-  const manifest = {
-    headSha: expectedHead,
-    runtime: 'real Electron / Chromium DevTools Protocol',
-    workflowRunId: process.env.GITHUB_RUN_ID ?? null,
-    workflowAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
-    workflowCommit: process.env.GITHUB_SHA ?? null,
-    viewports: ['1440x900', '390x844'],
-    states: [
-      { name: 'idle', ax: idle },
-      { name: 'running', ax: running },
-      { name: 'success', ax: success },
-      { name: 'failed-report', ax: failedReport },
-      { name: 'ipc-rejection', ax: rejected },
-      { name: 'missing-handler', ax: missing },
-    ],
-    screenshots: fs.readdirSync(artifactDir).filter((name) => name.endsWith('.png')),
-  };
-  fs.writeFileSync(path.join(artifactDir, 'doctor-panel-accessibility-evidence.json'), JSON.stringify(manifest, null, 2));
-  assert.equal(manifest.screenshots.length, 7, 'desktop state screenshots and phone screenshot are all captured');
+  // The full-suite run also exercises a pending request completing after unmount.
+  await setMode('pending');
+  await clickRun();
+  await waitFor('document.querySelector("[data-testid=doctor-run]").disabled', 'pending request before unmount');
+  await evaluate('window.__unmountDoctor()');
+  await evaluate('window.__resolveDoctor()');
+  await sleep(200);
+  assert.equal(pageExceptions.length, 0, 'late DoctorPanel completion after unmount does not throw');
+
+  if (evidenceEnabled) {
+    const manifest = {
+      headSha: expectedHead,
+      runtime: 'real Electron / Chromium DevTools Protocol',
+      workflowRunId: process.env.GITHUB_RUN_ID ?? null,
+      workflowAttempt: process.env.GITHUB_RUN_ATTEMPT ?? null,
+      workflowCommit: process.env.GITHUB_SHA ?? null,
+      viewports: ['1440x900', '390x844'],
+      states: [
+        { name: 'idle', ax: idle },
+        { name: 'running', ax: running },
+        { name: 'success', ax: success },
+        { name: 'failed-report', ax: failedReport },
+        { name: 'ipc-rejection', ax: rejected },
+        { name: 'missing-handler', ax: missing },
+      ],
+      screenshots: fs.readdirSync(artifactDir).filter((name) => name.endsWith('.png')),
+    };
+    fs.writeFileSync(path.join(artifactDir, 'doctor-panel-accessibility-evidence.json'), JSON.stringify(manifest, null, 2));
+    assert.equal(manifest.screenshots.length, 7, 'desktop state screenshots and phone screenshot are all captured');
+  }
 });
