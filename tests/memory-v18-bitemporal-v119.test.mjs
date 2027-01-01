@@ -201,13 +201,17 @@ test('v18 bitemporal: correctionTimelineV18 lists versions with the reason on th
 test('v18 bitemporal: diffKnownAtV18 finds facts learned between R1 and R2', () => {
   const store = freshStore();
   const fact = seedFact(store, 'An', 'lives_in', 'Hà Nội', { validFrom: '2025-01-01T00:00:00.000Z' });
-  // R2 must be strictly after this fact's real createdAt; R1 remains a prior
-  // knowledge snapshot, so the diff always includes exactly the newly learned fact.
-  const recordedAtAfter = new Date(Date.now() + 60_000).toISOString();
+  // Derive both knowledge snapshots from the persisted fact timestamp.
+  // This remains deterministic even when the host clock crosses a date/year
+  // boundary or a runner's wall clock differs from the process start time.
+  const learnedAt = Date.parse(fact.createdAt);
+  const recordedAtBefore = new Date(learnedAt - 1).toISOString();
+  const recordedAtAfter = new Date(learnedAt + 1).toISOString();
+  const recordedAtLater = new Date(learnedAt + 2).toISOString();
   const diff = diffKnownAtV18(
     store,
     '2026-01-01T00:00:00.000Z',
-    '2020-01-01T00:00:00.000Z',
+    recordedAtBefore,
     recordedAtAfter,
     SCOPE,
   );
@@ -218,7 +222,7 @@ test('v18 bitemporal: diffKnownAtV18 finds facts learned between R1 and R2', () 
     store,
     '2026-01-01T00:00:00.000Z',
     recordedAtAfter,
-    recordedAtAfter,
+    recordedAtLater,
     SCOPE,
   );
   assert.deepEqual(noDiff.added, []);
