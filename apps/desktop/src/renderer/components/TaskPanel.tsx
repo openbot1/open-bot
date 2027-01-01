@@ -22,7 +22,7 @@ export default function TaskPanel({ tasks, loading, error = false, onRefresh }: 
           aria-atomic="true"
           data-testid="task-panel-live-status"
         >
-          {loading ? t('task.loading') : error ? t('app.loadBotsError') : tasks.length === 0 ? [t('task.emptyLine1'), t('task.emptyLine2')].join(' ') : ''}
+          {loading ? t('task.loading') : error ? '' : tasks.length === 0 ? [t('task.emptyLine1'), t('task.emptyLine2')].join(' ') : ''}
         </span>
         <button className="btn secondary task-panel__refresh" onClick={onRefresh} disabled={loading}>
           {t('task.refresh')}
