@@ -4,9 +4,7 @@
  * Connected apps view (the apps list itself moved out of Settings).
  *
  * Pure render over `SettingsShared` (see `settings/settingsShared.ts`):
- * all state, IPC and handlers still live in `SettingsView`. The
- * connectors JSX below moved verbatim from `SettingsView`; only a
- * `data-section` marker and the `onlySections` search filter were added.
+ * all state, IPC and handlers still live in `SettingsView`.
  */
 import { CONNECTOR_META } from './SettingsView';
 import type { SettingsSectionId } from './settings/settingsTabs';
@@ -32,20 +30,18 @@ export default function SettingsConnectionsTab({ s, onlySections }: Props) {
         <section data-section="connectors" className="card">
           <h3>{t('settings.connectorsTitle')}</h3>
           <p className="hint">{t('settings.connectorsIntro')}</p>
-          {/* v0.68c: while the identities list is loading (or failed),
-              every connector used to read "not connected" — the status
-              line now waits for the load, and a failed load reports
-              an error + retry. */}
-          {authLoading && (
-            <p className="hint" data-testid="connectors-loading">{t('settings.authLoading')}</p>
-          )}
+          {/* Keep both announcement nodes mounted across state changes.
+              Updating an existing live region is reliably announced by AT. */}
+          <p className="hint" role="status" aria-live="polite" aria-atomic="true" data-testid="connectors-loading">
+            {authLoading ? t('settings.authLoading') : ''}
+          </p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="connectors-load-error">
+            {authError || ''}
+          </p>
           {authError && (
-            <>
-              <p className="error">{authError}</p>
-              <button className="btn secondary" data-testid="connectors-retry" onClick={() => void reloadAuth()}>
-                {t('settings.retry')}
-              </button>
-            </>
+            <button className="btn secondary" data-testid="connectors-retry" onClick={() => void reloadAuth()}>
+              {t('settings.retry')}
+            </button>
           )}
           {CONNECTOR_META.map((c) => {
             const entry = identities.find((i) => i.providerId === c.id);
