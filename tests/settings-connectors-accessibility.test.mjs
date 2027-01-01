@@ -6,6 +6,10 @@ const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/SettingsConnectionsTab.tsx', import.meta.url),
   'utf8',
 );
+const styles = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/SettingsView.css', import.meta.url),
+  'utf8',
+);
 
 test('Settings connector loading announcement is persistently mounted and populated after loading starts', () => {
   assert.match(
@@ -23,4 +27,14 @@ test('Settings connector failure announcement is persistent and retry remains co
   );
   assert.doesNotMatch(source, /authError\s*&&\s*\(\s*<>\s*<p className="error"/);
   assert.match(source, /authError\s*&&\s*\(\s*<button className="btn secondary" data-testid="connectors-retry"/);
+});
+
+
+test('empty persistent connector live regions reserve no visible vertical space', () => {
+  assert.match(
+    styles,
+    /\[data-testid="connectors-loading"\]:empty,[\s\S]*\[data-testid="connectors-load-error"\]:empty\s*\{[^}]*height:\s*0;[^}]*margin:\s*0;[^}]*padding:\s*0;[^}]*overflow:\s*hidden;/,
+  );
+  assert.match(source, /data-testid="connectors-loading"/);
+  assert.match(source, /data-testid="connectors-load-error"/);
 });
