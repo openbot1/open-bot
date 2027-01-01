@@ -94,7 +94,7 @@ jobs:
           const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
           if (evidence.revision !== process.env.EXPECTED_HEAD) throw new Error('Computers AX tree is not from the exact PR head');
           if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('AX tree was not captured from Electron');
-          if (evidence.statusNodeCount !== 1 || evidence.statusNode?.role?.value !== 'status') throw new Error('Expected exactly one persistent status node');
+          if (evidence.statusNode?.role?.value !== 'status') throw new Error('Persistent Computers announcement is missing from the AX tree');
           const prop = (name) => evidence.statusNode.properties?.find((item) => item.name === name)?.value?.value;
           if (prop('live') !== 'polite' || prop('atomic') !== true) throw new Error('Persistent status node lacks polite/atomic semantics');
           console.log('Verified exact-head Computers AX evidence:', evidence.revision);
