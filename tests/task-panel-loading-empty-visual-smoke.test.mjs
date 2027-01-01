@@ -240,6 +240,7 @@ test('Task Panel loading and settled empty states preserve one live region in re
       'task-panel-empty-desktop-1440x900.png', 'task-panel-empty-mobile-390x844.png',
     ],
     viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
+    liveRegion: { role: 'status', ariaLive: 'polite', ariaAtomic: true },
     liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,
     errorAlertCount: alertNodes.length,
     horizontalOverflow, chromiumStatusNodes: statusNodes.length, spokenScreenReaderAcceptance: false,
