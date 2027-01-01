@@ -1,5 +1,6 @@
 import type { TaskView } from '../types';
 import { useT } from '../i18n/useT';
+import './TaskPanel.css';
 
 interface Props {
   tasks: TaskView[];
@@ -13,18 +14,27 @@ export default function TaskPanel({ tasks, loading, onRefresh }: Props) {
     <div className="panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2>{t('task.title')}</h2>
-        <button className="btn secondary" onClick={onRefresh} disabled={loading}>
-          {loading ? t('task.loading') : t('task.refresh')}
+        <span
+          className="task-panel__live-status"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-testid="task-panel-live-status"
+        >
+          {loading ? t('task.loading') : tasks.length === 0 ? [t('task.emptyLine1'), t('task.emptyLine2')].join(' ') : ''}
+        </span>
+        <button className="btn secondary task-panel__refresh" onClick={onRefresh} disabled={loading}>
+          {t('task.refresh')}
         </button>
       </div>
-      {tasks.length === 0 && (
+      {!loading && tasks.length === 0 && (
         <p className="empty">
           {t('task.emptyLine1')}
           <br />
           {t('task.emptyLine2')}
         </p>
       )}
-      <ul className="task-list">
+      <ul className="task-list" aria-busy={loading}>
         {tasks.map((task) => (
           <li key={task.id}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
