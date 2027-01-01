@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -52,50 +52,68 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
   const [status, setStatus] = useState<ComputerStatus | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const requestSequence = useRef(0);
 
   const load = async () => {
-    if (typeof window.openBot.getComputerStatus !== 'function') return;
+    const requestId = ++requestSequence.current;
+    const isCurrent = () => requestSequence.current === requestId;
     setLoading(true);
+    setError('');
+    if (typeof window.openBot.getComputerStatus !== 'function') {
+      if (isCurrent()) {
+        setStatus(null);
+        setError(t('computerStatus.error'));
+        setLoading(false);
+      }
+      return;
+    }
     try {
       const res = await window.openBot.getComputerStatus({ botId, workspaceDir });
+      if (!isCurrent()) return;
       setStatus(res);
-      setError('');
     } catch {
+      if (!isCurrent()) return;
       setStatus(null);
       setError(t('computerStatus.error'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // Clear the previous bot/workspace snapshot before paint; it must never
+    // appear under the newly selected workspace heading.
+    setStatus(null);
     void load();
+    return () => {
+      // Ignore any IPC result from the previous bot/workspace or an unmounted panel.
+      requestSequence.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, workspaceDir]);
 
-  if (loading && !status) {
-    return <p className="hint">{t('computerStatus.loading')}</p>;
-  }
-  if (error) {
-    return (
-      <div>
-        <p className="error">{error}</p>
-        <button type="button" className="btn secondary" onClick={() => void load()}>
-          {t('computerStatus.retry')}
-        </button>
-      </div>
-    );
-  }
-  if (!status) return null;
-
-  const statusText =
-    status.status === 'ok'
+  const statusText = status
+    ? status.status === 'ok'
       ? t('computerStatus.statusOk')
       : status.status === 'warn'
         ? t('computerStatus.statusWarn')
-        : t('computerStatus.statusOver');
+        : t('computerStatus.statusOver')
+    : '';
 
   return (
+    <>
+      <p className="hint" role="status" aria-live="polite" aria-atomic="true">
+        {loading ? t('computerStatus.loading') : ''}
+      </p>
+      {error && (
+        <div>
+          <p className="error" role="alert" aria-atomic="true">{error}</p>
+          <button type="button" className="btn secondary" onClick={() => void load()}>
+            {t('computerStatus.retry')}
+          </button>
+        </div>
+      )}
+      {status && (
     <div data-testid="computer-status-panel">
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <strong>{t('computerStatus.title')}</strong>
@@ -159,5 +177,7 @@ export default function ComputerStatusPanel({ botId, workspaceDir }: Props) {
         {t('computerStatus.refresh')}
       </button>
     </div>
+      )}
+    </>
   );
 }
