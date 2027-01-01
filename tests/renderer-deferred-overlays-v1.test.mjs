@@ -10,17 +10,22 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import ts from 'typescript';
+import { build } from 'esbuild';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = readFileSync(path.join(root, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
 const taskPanel = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/TaskPanel.tsx'), 'utf8');
 const checkpointPanel = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/CheckpointPanel.tsx'), 'utf8');
 const redactionHelper = readFileSync(path.join(root, 'apps/desktop/src/renderer/components/toolEventRedaction.ts'), 'utf8');
-const compiledRedactionHelper = ts.transpileModule(redactionHelper, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const redactionHelperUrl = `data:text/javascript;base64,${Buffer.from(compiledRedactionHelper).toString('base64')}`;
+const redactionHelperBuild = await build({
+  entryPoints: [path.join(root, 'apps/desktop/src/renderer/components/toolEventRedaction.ts')],
+  bundle: true,
+  format: 'esm',
+  platform: 'node',
+  target: 'node24',
+  write: false,
+});
+const redactionHelperUrl = `data:text/javascript;base64,${Buffer.from(redactionHelperBuild.outputFiles[0].contents).toString('base64')}`;
 const { redactToolEventValue, REDACTED_TOOL_EVENT_VALUE } = await import(redactionHelperUrl);
 
 const deferred = [
@@ -84,33 +89,37 @@ test('lazy ModelPicker retries initial focus after Suspense mount and reads its 
   assert.match(focusLifecycle, /queueMicrotask/, 'focus restoration must run after the closed dialog unmounts');
 });
 
-test('Task Panel announces refresh progress and marks its results busy', () => {
+test('Task Panel keeps one persistent polite status node for loading and settled-empty announcements', () => {
+  const liveStart = taskPanel.indexOf('<span\\n          className="task-panel__live-status"');
+  const liveEnd = taskPanel.indexOf('</span>', liveStart);
+  const emptyStart = taskPanel.indexOf('{!loading && tasks.length === 0 && (');
+  assert.ok(liveStart >= 0 && liveEnd > liveStart && emptyStart > liveEnd, 'the live region is permanently mounted outside the conditional empty state');
+  const liveRegion = taskPanel.slice(liveStart, liveEnd);
+  assert.match(liveRegion, /role="status"/);
+  assert.match(liveRegion, /aria-live="polite"/);
+  assert.match(liveRegion, /aria-atomic="true"/);
+  assert.match(liveRegion, /t\\('task\\.loading'\\)/);
+  assert.match(liveRegion, /t\\('task\\.emptyLine1'\\)/);
+  assert.match(liveRegion, /t\\('task\\.emptyLine2'\\)/);
+  assert.equal((taskPanel.match(/role="status"/g) ?? []).length, 1, 'the panel exposes one persistent status region');
+  assert.match(taskPanel, /<ul className="task-list" aria-busy=\\{loading\\}>/);
   assert.match(
     taskPanel,
-    /<span\s+className="hint"\s+role="status"\s+aria-live="polite"\s+aria-atomic="true"\s+data-testid="task-panel-loading"\s*>\s*\{loading \? t\('task\.loading'\) : ''\}\s*<\/span>/,
-    'a persistent polite live region announces the loading transition',
-  );
-  assert.match(taskPanel, /<ul className="task-list" aria-busy=\{loading\}>/);
-  assert.match(
-    taskPanel,
-    /<button className="btn secondary" onClick=\{onRefresh\} disabled=\{loading\}>\s*\{t\('task\.refresh'\)\}/,
-    'refresh remains disabled while loading and has a stable action label',
+    /<button className="btn secondary" onClick=\\{onRefresh\\} disabled=\\{loading\\}>\\s*\\{t\\('task\\.refresh'\\)\\}/,
+    'refresh stays disabled during loading with a stable name',
   );
 });
 
-test('Task Panel withholds the empty state until loading settles and announces the result', () => {
-  const emptyState = taskPanel.match(
-    /\{!loading && tasks\.length === 0 && \([\s\S]*?data-testid="task-panel-empty"[\s\S]*?<\/p>\s*\)\}/,
-  )?.[0];
-
-  assert.ok(emptyState, 'empty-state copy is only mounted after loading settles');
-  assert.match(emptyState, /role="status"/);
-  assert.match(emptyState, /aria-live="polite"/);
-  assert.match(emptyState, /aria-atomic="true"/);
-  assert.match(emptyState, /t\('task\.emptyLine1'\)/);
-  assert.match(emptyState, /t\('task\.emptyLine2'\)/);
+test('Task Panel reveals the visible empty message only after loading settles', () => {
+  const emptyStart = taskPanel.indexOf('{!loading && tasks.length === 0 && (');
+  const emptyEnd = taskPanel.indexOf('</p>', emptyStart);
+  assert.ok(emptyStart >= 0 && emptyEnd > emptyStart, 'the visible empty message is conditionally mounted after loading');
+  const emptyState = taskPanel.slice(emptyStart, emptyEnd);
+  assert.match(emptyState, /className="empty"/);
+  assert.match(emptyState, /t\\('task\\.emptyLine1'\\)/);
+  assert.match(emptyState, /t\\('task\\.emptyLine2'\\)/);
+  assert.doesNotMatch(emptyState, /role=|aria-live=/, 'the permanent live region, not the conditional paragraph, owns announcements');
 });
-
 
 test('Checkpoint Panel displays only the current bot and latest checkpoint-list result', () => {
   assert.match(checkpointPanel, /const botIdRef = useRef\(botId\)/);
