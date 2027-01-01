@@ -8,6 +8,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/App.tsx'), 'utf8');
 const PANEL = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/components/TaskPanel.tsx'), 'utf8');
 const CSS = readFileSync(path.join(ROOT, 'apps/desktop/src/renderer/components/TaskPanel.css'), 'utf8');
+const FIXTURE = readFileSync(path.join(ROOT, 'tests/fixtures/task-panel-loading-empty-harness.tsx'), 'utf8');
+const VISUAL_SMOKE = readFileSync(path.join(ROOT, 'tests/task-panel-loading-empty-visual-smoke.test.mjs'), 'utf8');
 
 test('task load failure is distinct from a successful empty result and scoped to the current bot/request', () => {
   assert.match(APP, /const \[tasksError, setTasksError\] = useState\(false\);/);
