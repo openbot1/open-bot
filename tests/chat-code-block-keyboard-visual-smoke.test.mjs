@@ -300,6 +300,13 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
   await waitFor("document.activeElement?.matches('pre[data-testid]') === true && document.activeElement.matches(':focus-visible')", 3_000, 'keyboard focus to survive the viewport change');
   await capture('code-block-keyboard-phone-390x844.png');
 
+  // Viewport emulation and screenshot capture may blur the active node.
+  // Re-enter the code region through the real keyboard order before checking
+  // its forced-colors focus ring; do not inspect the body's default outline.
+  await evalJs("document.querySelector('button[data-testid=before-code]').focus(); true");
+  await pressTab(false);
+  await waitFor("document.activeElement?.matches('pre[data-testid]') === true", 3_000, 'keyboard focus restored to the code region after viewport capture');
+
   await cdp.cdpCall('Emulation.setEmulatedMedia', {
     features: [{ name: 'forced-colors', value: 'active' }],
   });
