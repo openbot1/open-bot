@@ -157,7 +157,7 @@ async function captureAccessibilityEvidence(fileName) {
     statusNodeCount: statuses.length,
     statusNode: statuses[0],
     nodes,
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
 }
 
 async function quitApp() {
