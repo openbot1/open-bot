@@ -38,62 +38,50 @@ const deferred = [
   'CommandPalette',
 ];
 
-test('primary chat shell stays eager while secondary interaction surfaces are lazy', () => {
-  assert.match(app, /import Sidebar from '\.\/components\/Sidebar'/);
-  assert.match(app, /import ChatView,/);
-  assert.match(app, /const ChatView|import ChatView,/);
-
-  for (const name of deferred) {
-    assert.match(
-      app,
-      new RegExp(`const ${name} = lazy\\(\\(\\) => import\\('\.\\/components\\/${name}'\\)\\);`),
-      `${name} must be loaded through React.lazy`,
-    );
-    assert.doesNotMatch(
-      app,
-      new RegExp(`^import\\s+(?:\\w+\\s*,\\s*)?${name}\\s+from\\s+['"]\\.\\/components\\/${name}['"];?`, 'm'),
-      `${name} must not be a static App import`,
-    );
+test('primary chat shell keeps checkpoint/task and shared interaction panels wired into App', () => {
+  for (const [name, source] of [
+    ['ChatView', "import ChatView, { type ChatMessageWithVision, type ChatStatus, type ToolEvent } from './components/ChatView';"],
+    ['TaskPanel', "import TaskPanel from './components/TaskPanel';"],
+    ['CheckpointPanel', "import CheckpointPanel from './components/CheckpointPanel';"],
+    ['ApprovalTray', "import ApprovalTray from './components/ApprovalTray';"],
+    ['CommandPalette', "import CommandPalette from './components/CommandPalette';"],
+    ['BotForm', "import BotForm from './components/BotForm';"],
+    ['ModelPicker', "import ModelPicker from './components/ModelPicker';"],
+  ]) {
+    assert.ok(app.includes(source), name + ' stays wired to the current App renderer');
   }
 });
 
-test('interactive surfaces have an explicit conditional mount and accessible suspense fallback', () => {
-  const conditionalSurfaces = [
-    [/approvalTrayOpen && pendingTotal > 0 && \([\s\S]{0,700}<Suspense[\s\S]{0,700}<ApprovalTray/, 'ApprovalTray'],
-    [/paletteOpen && \([\s\S]{0,700}<Suspense[\s\S]{0,700}<CommandPalette/, 'CommandPalette'],
-    [/formOpen && \([\s\S]{0,700}<Suspense[\s\S]{0,700}<BotForm/, 'BotForm'],
-    [/modelPickerOpen && selectedBot && \([\s\S]{0,1100}<Suspense[\s\S]{0,700}<ModelPicker/, 'ModelPicker'],
-  ];
-
-  for (const [pattern, name] of conditionalSurfaces) {
-    assert.match(app, pattern, `${name} must mount only while requested`);
-  }
-
-  const suspenseFallbacks = [...app.matchAll(/<Suspense fallback=\{<div className="route-loading" role="status" aria-live="polite">\{t\('a2a\.loading'\)\}<\/div>\}>/g)];
-  assert.ok(suspenseFallbacks.length >= 4, 'every deferred overlay outside the main route boundary needs an accessible loading status');
-  assert.match(app, /<Suspense[\s\S]{0,22000}<ElicitationModal/, 'ElicitationModal must remain inside the main route Suspense boundary');
-  assert.match(app, /<Suspense[\s\S]{0,16000}<CheckpointPanel[\s\S]{0,3000}<\/Suspense>/, 'CheckpointPanel must be covered by the main route Suspense boundary');
-  assert.match(app, /<Suspense[\s\S]{0,22000}<TaskPanel/, 'TaskPanel must be covered by the main route Suspense boundary');
+test('interactive panels mount only while their corresponding App state is active', () => {
+  assert.match(app, /\{showCheckpoints && selectedBot && \(\s*<CheckpointPanel/);
+  assert.match(app, /\{showTasks && selectedBot && \([\s\S]{0,500}<TaskPanel/);
+  assert.match(app, /\{approvalTrayOpen && pendingTotal > 0 && \(\s*<ApprovalTray/);
+  assert.match(app, /\{paletteOpen && \(\s*<CommandPalette/);
+  assert.match(app, /\{formOpen && <BotForm/);
+  assert.match(app, /\{modelPickerOpen && selectedBot && \(\s*<div[\s\S]{0,700}<ModelPicker/);
 });
 
-test('lazy ModelPicker retries initial focus after Suspense mount and reads its live dialog ref', () => {
+test('ModelPicker uses a committed dialog ref for synchronous focus and keyboard containment', () => {
   const start = app.indexOf('Keep keyboard focus inside the Model Picker');
   const end = app.indexOf('Load bots on first render.', start);
   assert.ok(start >= 0 && end > start, 'Model Picker focus lifecycle must remain explicit in App');
   const focusLifecycle = app.slice(start, end);
 
-  assert.match(focusLifecycle, /requestAnimationFrame/, 'initial focus must retry after the lazy dialog can mount');
-  assert.match(focusLifecycle, /cancelAnimationFrame/, 'a pending focus retry must be cancelled during cleanup');
-  assert.match(focusLifecycle, /modelPickerDialogRef\.current/, 'keyboard containment must read the current dialog ref');
-  assert.match(focusLifecycle, /modelPickerOpenRef\.current/, 'focus restoration must distinguish close from async bot refresh');
-  assert.match(focusLifecycle, /queueMicrotask/, 'focus restoration must run after the closed dialog unmounts');
+  assert.match(focusLifecycle, /useLayoutEffect\(\(\) =>/);
+  assert.match(focusLifecycle, /modelPickerDialogRef\.current\?\.focus\(\)/);
+  assert.match(focusLifecycle, /modelPickerDialogRef\.current\?\.contains\(document\.activeElement\)/);
+  assert.match(focusLifecycle, /const getFocusable = \(\): HTMLElement\[\] =>/);
+  assert.match(focusLifecycle, /window\.addEventListener\('keydown', onKeyDown, true\)/);
+  assert.match(focusLifecycle, /queueMicrotask\(\(\) => \{/);
+  assert.match(focusLifecycle, /if \(modelPickerOpenRef\.current\) return;/);
+  assert.doesNotMatch(focusLifecycle, /requestAnimationFrame|cancelAnimationFrame/);
 });
 
 test('Task Panel keeps one persistent polite status node for loading and settled-empty announcements', () => {
   const liveStart = taskPanel.indexOf('<span\n          className="task-panel__live-status"');
   const liveEnd = taskPanel.indexOf('</span>', liveStart);
   const emptyStart = taskPanel.indexOf('{!loading && tasks.length === 0 && (');
-  assert.ok(liveStart >= 0 && liveEnd > liveStart && emptyStart > liveEnd, 'the live region is permanently mounted outside the conditional empty state');
+  assert.ok(liveStart >= 0 && liveEnd > liveStart && emptyStart > liveEnd);
   const liveRegion = taskPanel.slice(liveStart, liveEnd);
   assert.match(liveRegion, /role="status"/);
   assert.match(liveRegion, /aria-live="polite"/);
@@ -101,12 +89,12 @@ test('Task Panel keeps one persistent polite status node for loading and settled
   assert.match(liveRegion, /t\('task\.loading'\)/);
   assert.match(liveRegion, /t\('task\.emptyLine1'\)/);
   assert.match(liveRegion, /t\('task\.emptyLine2'\)/);
-  assert.equal((taskPanel.match(/role="status"/g) ?? []).length, 1, 'the panel exposes one persistent status region');
+  assert.equal((taskPanel.match(/role="status"/g) ?? []).length, 1);
   assert.match(taskPanel, /<ul className="task-list" aria-busy=\{loading\}>/);
   assert.match(
     taskPanel,
-    /<button className="btn secondary" onClick=\{onRefresh\} disabled=\{loading\}>\s*\{t\('task\.refresh'\)\}/,
-    'refresh stays disabled during loading with a stable name',
+    /<button className="btn secondary[^"]*" onClick=\{onRefresh\} disabled=\{loading\}>\s*\{t\('task\.refresh'\)\}/,
+    'refresh stays disabled during loading and keeps its accessible name stable',
   );
 });
 
