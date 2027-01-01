@@ -278,7 +278,8 @@ test('hook: async reads commit only while mounted and still owning the latest re
   assert.ok(HOOK.includes('composioRequestRef.current += 1;'), 'unmount must invalidate Composio state requests');
   assert.ok(HOOK.includes('composioPollRequestRef.current += 1;'), 'unmount must invalidate Composio poll requests');
   assert.ok(HOOK.includes('composioConnectionRequestRef.current += 1;'), 'unmount/account/toolkit changes must invalidate connection checks');
-  assert.ok(HOOK.includes('const applyComposioState = async (next: ComposioStateView | null) => {\\n    // Connection status belongs to the enabled-toolkit set in this state.'), 'toolkit changes must invalidate status from the previous enabled set');
+  assert.ok(HOOK.includes('const applyComposioState = async (next: ComposioStateView | null) => {'), 'Composio state changes must have an explicit invalidation boundary');
+  assert.ok(HOOK.includes('Connection status belongs to the enabled-toolkit set in this state.'), 'toolkit changes must invalidate status from the previous enabled set');
   assert.ok(HOOK.includes('if (isCurrent() && showLoading) setAppsLoading(false);'), 'stale Apps finally cannot clear current loading');
   assert.ok(HOOK.includes('if (isCurrent() && showLoading) setComposioLoading(false);'), 'stale Composio finally cannot clear current loading');
   assert.ok(HOOK.includes('if (isCurrent() && showLoading) setComposioPollLoading(false);'), 'stale poll finally cannot clear current loading');
