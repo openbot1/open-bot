@@ -242,7 +242,6 @@ test('Task Panel loading and settled empty states preserve one live region in re
     viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
     liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,
     errorAlertCount: alertNodes.length,
-    liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,\n    errorAlertCount: alertNodes.length,
     horizontalOverflow, chromiumStatusNodes: statusNodes.length, spokenScreenReaderAcceptance: false,
   };
   fs.writeFileSync(path.join(outputDir, 'task-panel-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
