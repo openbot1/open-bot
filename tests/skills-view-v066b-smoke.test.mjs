@@ -252,22 +252,6 @@ async function typeInto(selector, text) {
   })()`);
 }
 
-async function sendCdp(method, params = {}) {
-  return new Promise((resolve, reject) => {
-    const id = nextId++;
-    const timer = setTimeout(() => {
-      pending.delete(id);
-      reject(new Error(`CDP ${method} timed out after 10000ms`));
-    }, 10_000);
-    pending.set(id, (message) => {
-      clearTimeout(timer);
-      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
-      resolve(message.result ?? {});
-    });
-    ws.send(JSON.stringify({ id, method, params }));
-  });
-}
-
 async function captureSkillsScreenshot(filename, width, height) {
   await sendCdp('Emulation.setDeviceMetricsOverride', {
     width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height,
