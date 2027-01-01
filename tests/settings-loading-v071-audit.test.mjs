@@ -121,6 +121,7 @@ test('audit: no hard-coded Vietnamese in the edited renderer files', () => {
 
 test('audit (1): update-status load has the full first-load pattern', () => {
   const src = read(path.join(components, 'SettingsView.tsx'));
+  const authLoader = read(path.join(components, 'settingsAuthLoad.ts'));
   assert.match(src, /const \[updateStatusLoading, setUpdateStatusLoading\] = useState\(true\)/, 'first-load flag, true initially');
   assert.match(src, /const updateStatusLoadedOnce = useRef\(false\)/, 'LoadedOnce ref');
   assert.match(src, /const showLoading = !updateStatusLoadedOnce\.current;/, 'showLoading guards the flag');
@@ -249,7 +250,7 @@ test('audit: the already-covered Settings loaders still follow the pattern', () 
       ? 'if (isCurrent() && showLoading) setAuthLoading(false)'
       : `if (showLoading) set${name[0].toUpperCase()}${name.slice(1)}Loading(false)`;
     assert.ok(
-      src.includes(clearLoading),
+      (name === 'auth' ? authLoader : src).includes(clearLoading),
       `SettingsView must clear the ${name} flag in finally without allowing stale auth requests to commit`,
     );
   }
