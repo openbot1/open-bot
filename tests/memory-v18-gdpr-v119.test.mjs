@@ -226,8 +226,8 @@ test('v18 gdpr: erase by time-range only touches facts created in range', () => 
   // The fact's actual creation instant is the source of truth for this range test.
   const empty = eraseV18(store, {
     kind: 'time-range',
-    from: '2025-01-01T00:00:00.000Z',
-    to: '2025-12-31T00:00:00.000Z',
+    from: new Date(createdAt - 120_000).toISOString(),
+    to: new Date(createdAt - 60_000).toISOString(),
     requestedBy: 'u1',
     mode: 'hard',
   });
