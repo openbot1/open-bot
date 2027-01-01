@@ -74,6 +74,15 @@ test('Trace status text keeps theme contrast; semantic colours remain non-text a
 });
 
 
+test('Trace list and detail loading use one persistent polite live region', () => {
+  assert.equal((VIEW.match(/role="status"/g) ?? []).length, 1, 'one persistent status region serves list and detail loading');
+  assert.match(VIEW, /<p className="trace-view__loading-announcement" role="status" aria-live="polite" aria-atomic="true" data-testid="trace-loading-announcement">\\s*\\{loadingAnnouncement\\}\\s*<\\/p>/);
+  assert.match(VIEW, /const \\[loadingAnnouncement, setLoadingAnnouncement\\] = useState\\(''\\)/);
+  assert.match(VIEW, /setLoadingAnnouncement\\(loading \\|\\| detailLoading \\? t\\('trace\\.loading'\\) : ''\\)/);
+  assert.match(VIEW, /<p className="trace-view__loading" aria-hidden="true">\\{t\\('trace\\.loading'\\)\\}<\\/p>/);
+  assert.match(STYLES, /\\.trace-view__loading-announcement\\s*\\{[^}]*position:\\s*absolute;[^}]*width:\\s*1px;[^}]*height:\\s*1px;[^}]*overflow:\\s*hidden;[^}]*clip:\\s*rect\\(0, 0, 0, 0\\);/);
+});
+
 test('Trace list and detail status labels retain strong text contrast on every theme', () => {
   assert.match(STYLES, /\.trace-view \.trace-list__heading \.badge\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text\)/);
   assert.match(STYLES, /\.trace-span__status\s*\{[\s\S]*?background:\s*var\(--surface-muted\)[\s\S]*?color:\s*var\(--text\)/);
