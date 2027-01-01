@@ -31,7 +31,7 @@ test('Task Panel keeps one persistent polite live region for loading and settled
   assert.match(liveRegion, /aria-atomic="true"/);
   assert.match(
     liveRegion,
-    /\{loading \? t\('task\.loading'\) : error \? t\('app\.loadBotsError'\) : tasks\.length === 0 \? \[t\('task\.emptyLine1'\), t\('task\.emptyLine2'\)\]\.join\(' '\) : ''\}/,
+    /\{loading \? t\('task\.loading'\) : error \? '' : tasks\.length === 0 \? \[t\('task\.emptyLine1'\), t\('task\.emptyLine2'\)\]\.join\(' '\) : ''\}/,
     'loading and settled-empty copy update the same mounted node',
   );
   assert.equal((COMPONENT.match(/role="status"/g) ?? []).length, 1, 'the empty paragraph does not create a second conditional live region');
