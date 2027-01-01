@@ -47,6 +47,9 @@ function installMock(scenario: string): void {
         ? Promise.reject(new Error('status boom'))
         : Promise.resolve(JSON.parse(JSON.stringify(STATUS))),
     setMediaKey: (providerId: string, apiKey: string) => {
+      if (scenario === 'save-fails') {
+        return Promise.reject(new Error('Media key service rejected: api_key=INLINE_MEDIA_SAVE_SECRET'));
+      }
       if (typeof apiKey !== 'string' || !apiKey.trim()) {
         return Promise.reject(new Error('Media API key must not be empty.'));
       }
@@ -58,6 +61,9 @@ function installMock(scenario: string): void {
       return Promise.resolve(JSON.parse(JSON.stringify(STATUS)));
     },
     clearMediaKey: (providerId: string) => {
+      if (scenario === 'clear-fails') {
+        return Promise.reject(new Error('Media key removal rejected: token=INLINE_MEDIA_CLEAR_SECRET'));
+      }
       STATUS[providerId] = { configured: false, suffix: null };
       return Promise.resolve(JSON.parse(JSON.stringify(STATUS)));
     },
