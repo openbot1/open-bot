@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CheckpointSummaryView } from '../types';
 import { useT } from '../i18n/useT';
-import { redactAgentWorkflowError } from './agentWorkflowErrorRedaction';
+import { redactToolEventValue } from './toolEventRedaction';
 
 interface Props {
   botId: string;
@@ -24,40 +24,87 @@ interface RunGroup {
 export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
   const t = useT();
   const [runs, setRuns] = useState<RunGroup[]>([]);
+  const [runsForBotId, setRunsForBotId] = useState(botId);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [replaying, setReplaying] = useState('');
 
+  const botIdRef = useRef(botId);
+  const mountedRef = useRef(false);
+  const loadRequestRef = useRef(0);
+  const replayRequestRef = useRef(0);
+  const onReplayedRef = useRef(onReplayed);
+  botIdRef.current = botId;
+  onReplayedRef.current = onReplayed;
+
+  const botChanged = runsForBotId !== botId;
+  const isLoading = loading || botChanged;
+  const visibleError = botChanged ? '' : error;
+  const visibleRuns = botChanged ? [] : runs;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadRequestRef.current += 1;
+      replayRequestRef.current += 1;
+    };
+  }, []);
+
   const load = useCallback(async () => {
+    const requestedBotId = botId;
+    const requestId = ++loadRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      botIdRef.current === requestedBotId &&
+      loadRequestRef.current === requestId;
+
     setLoading(true);
     setError('');
     try {
-      const res = await window.openBot.listBotCheckpoints(botId);
+      const res = await window.openBot.listBotCheckpoints(requestedBotId);
+      if (!isCurrent()) return;
       setRuns(res.runs);
+      setRunsForBotId(requestedBotId);
     } catch (e) {
-      setError(redactAgentWorkflowError(e, t('checkpoint.loadError')));
+      if (!isCurrent()) return;
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.loadError'))));
       setRuns([]);
+      setRunsForBotId(requestedBotId);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [botId, t]);
 
   useEffect(() => {
+    replayRequestRef.current += 1;
+    setReplaying('');
+    setError('');
     void load();
   }, [load]);
 
   const replay = async (runId: string, stepIndex: number) => {
     const key = `${runId}#${stepIndex}`;
+    const requestedBotId = botId;
+    const requestId = ++replayRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      botIdRef.current === requestedBotId &&
+      replayRequestRef.current === requestId;
+
     setReplaying(key);
     setError('');
     try {
-      const res = await window.openBot.replayRun(botId, runId, stepIndex);
-      onReplayed(res.text);
-      void load();
+      const res = await window.openBot.replayRun(requestedBotId, runId, stepIndex);
+      if (!isCurrent()) return;
+      onReplayedRef.current(res.text);
+      // The current App callback closes CheckpointPanel after replay.
+      // Do not start a follow-up IPC read that would immediately be invalidated on unmount.
     } catch (e) {
-      setError(redactAgentWorkflowError(e, t('checkpoint.replayError')));
+      if (!isCurrent()) return;
+      setError(String(redactToolEventValue(e instanceof Error ? e.message : t('checkpoint.replayError'))));
     } finally {
-      setReplaying('');
+      if (isCurrent()) setReplaying('');
     }
   };
 
@@ -65,14 +112,14 @@ export default function CheckpointPanel({ botId, botName, onReplayed }: Props) {
     <div style={{ padding: '0 20px 12px' }}>
       <div className="row wrap" style={{ marginBottom: 8 }}>
         <strong>{t('checkpoint.title', { bot: botName ?? botId })}</strong>
-        <button className="btn secondary" onClick={() => void load()} disabled={loading}>
+        <button className="btn secondary" onClick={() => void load()} disabled={isLoading}>
           {t('checkpoint.refresh')}
         </button>
       </div>
-      {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
-      {loading && <p className="hint">{t('checkpoint.loading')}</p>}
-      {!loading && runs.length === 0 && <p className="hint">{t('checkpoint.empty')}</p>}
-      {runs.map((run) => (
+      {visibleError && <p className="error" role="alert" aria-atomic="true">{visibleError}</p>}
+      <span className="hint" role="status" aria-live="polite" aria-atomic="true">{isLoading ? t('checkpoint.loading') : ''}</span>
+      {!isLoading && visibleRuns.length === 0 && <p className="hint">{t('checkpoint.empty')}</p>}
+      {visibleRuns.map((run) => (
         <div key={run.runId} style={{ marginBottom: 10 }}>
           <p style={{ margin: '0 0 4px', fontSize: 12, fontFamily: 'monospace', wordBreak: 'break-all' }}>
             {t('checkpoint.runLabel', { run: run.runId.slice(0, 8) })}
