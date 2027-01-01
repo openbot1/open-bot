@@ -204,6 +204,13 @@ test('real Electron Dashboard renders the local runtime console and keyboard-ope
     'five operational metrics and four resource counters',
   );
 
+  assert.equal(await evalJs('!!document.querySelector(".dashboard-view__live-status[role=status][aria-live=polite][aria-atomic=true]")'), true, 'persistent dashboard live region is mounted');
+  await evalJs('window.__dashboardLiveRegion = document.querySelector(".dashboard-view__live-status"); true');
+  assert.equal(await clickTestId('dashboard-refresh'), true, 'refresh dashboard from the header');
+  await waitFor('!document.querySelector("[data-testid=dashboard-refresh]")?.disabled && document.querySelector(".dashboard-view__live-status")?.textContent.includes("Đã cập nhật bảng điều khiển")', 15_000, 'dashboard refresh to finish');
+  assert.equal(await evalJs('window.__dashboardLiveRegion === document.querySelector(".dashboard-view__live-status")'), true, 'the same live region remains mounted through refresh');
+  assert.equal(await evalJs('document.querySelectorAll("[data-testid=dashboard-metric]").length'), 5, 'metrics remain rendered after refresh');
+
   const semantics = await evalJs('(() => {'
     + 'const metrics = [...document.querySelectorAll("[data-testid=\\\"dashboard-metric\\\"]")];'
     + 'const resources = [...document.querySelectorAll("[data-testid=\\\"dashboard-resource\\\"]")];'

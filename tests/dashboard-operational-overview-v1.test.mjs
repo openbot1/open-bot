@@ -26,7 +26,25 @@ test('interactive Dashboard resource actions use native, labelled buttons', () =
 test('Dashboard exposes a named main landmark and announces loading state', () => {
   assert.match(COMPONENT, /<main[^>]*aria-labelledby="dashboard-heading"/);
   assert.match(COMPONENT, /<h2 id="dashboard-heading">/);
-  assert.match(COMPONENT, /role="status" aria-live="polite"/);
+  assert.match(COMPONENT, /className="dashboard-view__live-status" role="status" aria-live="polite" aria-atomic="true"/);
+  assert.match(COMPONENT, /data-testid="dashboard-refresh"/);
+  assert.match(COMPONENT, /refreshSequenceRef\.current/);
+  assert.match(COMPONENT, /t\('dashboard.updated'\)/);
+});
+
+test('Dashboard refresh handles rejected local IPC calls and clears the loading state', () => {
+  const refreshStart = COMPONENT.indexOf('const refresh = useCallback(async () =>');
+  const refreshEnd = COMPONENT.indexOf('}, [bots, t]);', refreshStart);
+  const refreshBody = COMPONENT.slice(refreshStart, refreshEnd);
+  const helperStart = COMPONENT.indexOf('async function callOpenBot');
+  const helperEnd = COMPONENT.indexOf('\n}', helperStart);
+  const helperBody = COMPONENT.slice(helperStart, helperEnd);
+  assert.ok(refreshStart >= 0 && refreshEnd > refreshStart, 'refresh callback is present');
+  assert.match(refreshBody, /catch\s*\{[\s\S]*?setRefreshMessage\(message\)/);
+  assert.match(refreshBody, /setRefreshError\(message\)/);
+  assert.match(refreshBody, /finally\s*\{[\s\S]*?setLoading\(false\)[\s\S]*?setRefreshing\(false\)/);
+  assert.doesNotMatch(helperBody, /catch/, 'IPC rejection must reach refresh-level error handling');
+  assert.match(COMPONENT, /data-testid="dashboard-refresh-error"/);
 });
 
 test('operational metrics and resource counters are distinct, named regions', () => {
@@ -114,7 +132,9 @@ test('Dashboard metric regions have accurate localized accessible names in all s
     ));
     assert.equal(typeof messages['dashboard.primaryMetrics'], 'string', locale + ' primary metrics label');
     assert.equal(typeof messages['dashboard.resources'], 'string', locale + ' resources label');
+    assert.equal(typeof messages['dashboard.refreshError'], 'string', locale + ' refresh error message');
     assert.ok(messages['dashboard.primaryMetrics'].trim().length > 0, locale + ' primary metrics label is non-empty');
     assert.ok(messages['dashboard.resources'].trim().length > 0, locale + ' resources label is non-empty');
+    assert.ok(messages['dashboard.refreshError'].trim().length > 0, locale + ' refresh error message is non-empty');
   }
 });

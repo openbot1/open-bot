@@ -6,7 +6,7 @@
  * Keep the surface honest: this view reports aggregates, not a
  * fabricated live event stream.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   ComposioStateView,
@@ -33,11 +33,7 @@ async function callOpenBot<T>(method: string, ...args: unknown[]): Promise<T | n
   const api = window.openBot as unknown as Record<string, unknown>;
   const fn = api[method];
   if (typeof fn !== 'function') return null;
-  try {
-    return (await (fn as (...a: unknown[]) => Promise<T>).apply(window.openBot, args)) as T;
-  } catch {
-    return null;
-  }
+  return (await (fn as (...a: unknown[]) => Promise<T>).apply(window.openBot, args)) as T;
 }
 
 function formatNumber(n: number): string {
@@ -62,11 +58,19 @@ export default function DashboardView({
   const locale = useLocale();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshMessage, setRefreshMessage] = useState('');
+  const [refreshError, setRefreshError] = useState('');
+  const refreshSequenceRef = useRef(0);
+  const hasLoadedRef = useRef(false);
 
-  useEffect(() => {
-    let alive = true;
-    setLoading(true);
-    void (async () => {
+  const refresh = useCallback(async () => {
+    const requestId = ++refreshSequenceRef.current;
+    if (hasLoadedRef.current) setRefreshing(true);
+    else setLoading(true);
+    setRefreshError('');
+    setRefreshMessage(t('dashboard.loading'));
+    try {
       const entries: DashboardLogEntry[] = [];
       const usageByBot: Record<string, { today?: { inputTokens?: number; outputTokens?: number; costUsd?: number | null } }> = {};
       const memoryBlocksByBot: Record<string, number> = {};
@@ -104,7 +108,7 @@ export default function DashboardView({
         callOpenBot<ComposioStateView>('getComposioState'),
         callOpenBot<unknown[]>('listAutomations'),
       ]);
-      if (!alive) return;
+      if (requestId !== refreshSequenceRef.current) return;
       setStats(
         aggregateDashboard({
           entries,
@@ -115,12 +119,31 @@ export default function DashboardView({
           automationsTotal: Array.isArray(automations) ? automations.length : 0,
         }),
       );
+      hasLoadedRef.current = true;
       setLoading(false);
-    })();
+      setRefreshing(false);
+      setRefreshError('');
+      setRefreshMessage(t('dashboard.updated'));
+    } catch {
+      if (requestId === refreshSequenceRef.current) {
+        const message = t('dashboard.refreshError');
+        setRefreshError(message);
+        setRefreshMessage(message);
+      }
+    } finally {
+      if (requestId === refreshSequenceRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [bots, t]);
+
+  useEffect(() => {
+    void refresh();
     return () => {
-      alive = false;
+      refreshSequenceRef.current += 1;
     };
-  }, [bots]);
+  }, [refresh]);
 
   const botName = (botId: string): string =>
     bots.find((b) => b.id === botId)?.name ?? botId;
@@ -149,19 +172,26 @@ export default function DashboardView({
   const maxToolCalls = Math.max(1, ...((stats?.topToolsToday ?? []).map((row) => row.calls)));
 
   return (
-    <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading">
+    <main className="main dashboard-view" data-testid="dashboard-view" aria-labelledby="dashboard-heading" aria-busy={loading || refreshing}>
+      <span className="dashboard-view__live-status" role="status" aria-live="polite" aria-atomic="true">{loading || refreshing ? t('dashboard.loading') : refreshMessage}</span>
       <header className="dashboard-view__header">
         <div className="dashboard-view__heading">
           <h2 id="dashboard-heading">{t('dashboard.title')}</h2>
           <p className="dashboard-view__date">{todayLabel}</p>
         </div>
-        <button type="button" className="btn secondary dashboard-view__back" onClick={onBack}>
-          {t('dashboard.back')}
-        </button>
+        <div className="dashboard-view__header-actions">
+          <button type="button" className="btn secondary dashboard-view__refresh" data-testid="dashboard-refresh" onClick={() => void refresh()} disabled={loading || refreshing}>
+            {t('fleet.refresh')}
+          </button>
+          <button type="button" className="btn secondary dashboard-view__back" onClick={onBack}>
+            {t('dashboard.back')}
+          </button>
+        </div>
       </header>
 
+      {refreshError && <p className="error" data-testid="dashboard-refresh-error">{refreshError}</p>}
       {loading && (
-        <p className="dashboard-view__loading" role="status" aria-live="polite">
+        <p className="dashboard-view__loading" aria-hidden="true">
           {t('dashboard.loading')}
         </p>
       )}
