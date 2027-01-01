@@ -130,6 +130,11 @@ function mountCanvas(scenario: string): boolean {
   return true;
 }
 
+function unmountCanvas(): void {
+  root?.unmount();
+  root = null;
+}
+
 function switchBot(id: string): void {
   root?.render(<CanvasView bots={BOTS} botId={id} onBack={() => undefined} onSelectBot={switchBot} />);
 }
@@ -137,12 +142,14 @@ function switchBot(id: string): void {
 (window as unknown as {
   __mountCanvas: (s: string) => boolean;
   __switchCanvasBot: (id: string) => void;
+  __unmountCanvas: () => void;
   __resolveCanvasList: (botId: string, index: number, value: unknown[]) => void;
   __resolveCanvasDocument: (index: number, value: unknown) => void;
   __canvasPendingLists: Map<string, Array<(value: unknown[]) => void>>;
   __canvasPendingDocuments: Array<(value: unknown) => void>;
 }).__mountCanvas = mountCanvas;
 (window as any).__switchCanvasBot = switchBot;
+(window as any).__unmountCanvas = unmountCanvas;
 (window as any).__resolveCanvasList = (botId: string, index: number, value: unknown[]) => pendingLists.get(botId)?.[index]?.(value);
 (window as any).__resolveCanvasDocument = (index: number, value: unknown) => pendingDocuments[index]?.(value);
 (window as any).__canvasPendingLists = pendingLists;
