@@ -242,3 +242,14 @@
   .settings-workspace-content :focus-visible { outline-color: Highlight; }
   .settings-workspace .settings-tab.active { color: CanvasText; }
 }
+
+/* Keep persistently mounted, empty connector live regions in the DOM for
+ * assistive technology without reserving visible vertical space. Once text
+ * arrives, normal hint/error spacing is restored. */
+.settings-workspace-content [data-section] > [data-testid="connectors-loading"]:empty,
+.settings-workspace-content [data-section] > [data-testid="connectors-load-error"]:empty {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
