@@ -139,6 +139,27 @@ async function captureVisualEvidence(fileName) {
   fs.writeFileSync(path.join(directory, fileName), Buffer.from(result.data, 'base64'));
 }
 
+async function captureAccessibilityEvidence(fileName) {
+  if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
+  await cdp.cdpCall('Accessibility.enable');
+  const result = await cdp.cdpCall('Accessibility.getFullAXTree');
+  const nodes = result.nodes ?? [];
+  const statuses = nodes.filter((node) => node.role?.value === 'status');
+  assert.equal(statuses.length, 1, 'Computers route exposes exactly one persistent status node');
+  const property = (node, name) => node.properties?.find((item) => item.name === name)?.value?.value;
+  assert.equal(property(statuses[0], 'live'), 'polite', 'persistent status node uses polite announcements');
+  assert.equal(property(statuses[0], 'atomic'), true, 'persistent status node is atomic');
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, fileName), JSON.stringify({
+    revision: process.env.OPENBOT_EVIDENCE_HEAD_SHA ?? null,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    statusNodeCount: statuses.length,
+    statusNode: statuses[0],
+    nodes,
+  }, null, 2) + '\\n');
+}
+
 async function quitApp() {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -228,6 +249,7 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(workspace.legacyCardMarkupAbsent, true, 'rejected repeated dashboard-card markup is absent');
   assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
   assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
+  await captureAccessibilityEvidence('computer-host-summary-ax-tree.json');
 
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
