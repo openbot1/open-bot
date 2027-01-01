@@ -133,7 +133,7 @@ export default function MediaKeysSection() {
       )}
       {error && (
         <>
-          <p className="error">{error}</p>
+          <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="media-keys-error">{error}</p>
           <button className="btn secondary" data-testid="media-keys-retry" onClick={() => void load()}>
             {t('settings.retry')}
           </button>
@@ -159,11 +159,11 @@ export default function MediaKeysSection() {
                 {configured && <span className="badge done">{t('settings.keySavedBadge')}</span>}
               </h4>
               {configured ? (
-                <p data-testid={`media-key-status-${meta.id}`}>
+                <p data-testid={`media-key-status-${meta.id}`} role="status" aria-live="polite" aria-atomic="true">
                   {t('settings.mediaKeys.configured', { suffix: suffix ?? '' })}
                 </p>
               ) : (
-                <p data-testid={`media-key-status-${meta.id}`}>
+                <p data-testid={`media-key-status-${meta.id}`} role="status" aria-live="polite" aria-atomic="true">
                   {t('settings.mediaKeys.missing')}
                 </p>
               )}

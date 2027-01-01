@@ -296,6 +296,18 @@ test('renderer: 7 providers render, configured shows suffix only, missing shows 
   assert.equal(await evalJs(`window.__mountMediaKeys('loaded')`), true, 'mounting MediaKeysSection loaded');
   await waitFor(bodyHas('Khóa media'), 10_000, 'section title to load');
   await waitFor(`!!document.querySelector('[data-testid="media-key-status-openai"]')`, 10_000, 'provider rows to load');
+  for (const provider of ['openai', 'gemini']) {
+    assert.equal(
+      await evalJs(`(() => {
+        const el = document.querySelector('[data-testid="media-key-status-${provider}"]');
+        return el?.getAttribute('role') === 'status' &&
+          el.getAttribute('aria-live') === 'polite' &&
+          el.getAttribute('aria-atomic') === 'true';
+      })()`),
+      true,
+      `${provider} configured/missing state is a polite atomic live region`,
+    );
+  }
   for (const name of ['OpenAI', 'Gemini', 'Stability AI', 'Replicate', 'Runway', 'Luma', 'Pika']) {
     assert.equal(await evalJs(bodyHas(name)), true, `${name} must be listed`);
   }
@@ -342,6 +354,45 @@ test('renderer: save a typed key shows its suffix and clears the input', { skip:
   assert.equal(await evalJs(bodyHas('AIzaFake-test-7777')), false, 'the full typed key never appears');
 });
 
+test('renderer: save failure is an assertive alert and redacts credential details', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMediaKeys('save-fails')`), true, 'mounting MediaKeysSection save-fails');
+  await waitFor(`!!document.querySelector('[data-testid="media-key-input-gemini"]')`, 10_000, 'provider rows to load');
+  assert.equal(await evalJs(typeInto('media-key-input-gemini', 'AIzaFake-test-7777')), true, 'typing the fake key');
+  assert.equal(await evalJs(clickTestId('media-key-save-gemini')), true, 'clicking save on gemini');
+  await waitFor(`!!document.querySelector('[data-testid="media-keys-error"]')`, 10_000, 'save error to appear');
+  assert.equal(
+    await evalJs(`(() => {
+      const el = document.querySelector('[data-testid="media-keys-error"]');
+      return el?.getAttribute('role') === 'alert' &&
+        el.getAttribute('aria-live') === 'assertive' &&
+        el.getAttribute('aria-atomic') === 'true';
+    })()`),
+    true,
+    'save failure is an assertive atomic alert',
+  );
+  assert.equal(await evalJs(bodyHas('INLINE_MEDIA_SAVE_SECRET')), false, 'raw provider credentials never appear');
+  assert.equal(await evalJs(bodyHas('api_key=')), false, 'credential fields are redacted');
+});
+
+test('renderer: clear failure is an assertive alert and redacts credential details', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMediaKeys('clear-fails')`), true, 'mounting MediaKeysSection clear-fails');
+  await waitFor(`!!document.querySelector('[data-testid="media-key-clear-openai"]')`, 10_000, 'configured provider to load');
+  assert.equal(await evalJs(clickTestId('media-key-clear-openai')), true, 'clicking clear on openai');
+  await waitFor(`!!document.querySelector('[data-testid="media-keys-error"]')`, 10_000, 'clear error to appear');
+  assert.equal(
+    await evalJs(`(() => {
+      const el = document.querySelector('[data-testid="media-keys-error"]');
+      return el?.getAttribute('role') === 'alert' &&
+        el.getAttribute('aria-live') === 'assertive' &&
+        el.getAttribute('aria-atomic') === 'true';
+    })()`),
+    true,
+    'clear failure is an assertive atomic alert',
+  );
+  assert.equal(await evalJs(bodyHas('INLINE_MEDIA_CLEAR_SECRET')), false, 'raw deletion details never appear');
+  assert.equal(await evalJs(bodyHas('token=')), false, 'credential fields are redacted');
+});
+
 test('renderer: clear removes the configured key and flips it back to missing', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMediaKeys('loaded')`), true, 'mounting MediaKeysSection loaded');
   await waitFor(bodyHas('Khóa media'), 10_000, 'section title to load');
@@ -363,6 +414,16 @@ test('renderer: load failure shows the load error and does not crash', { skip: !
   assert.equal(await evalJs(`window.__mountMediaKeys('load-fails')`), true, 'mounting MediaKeysSection load-fails');
   // The section shows the generic load error (not the raw IPC message).
   await waitFor(bodyHas('Không tải được khóa media.'), 10_000, 'load error to appear');
+  assert.equal(
+    await evalJs(`(() => {
+      const el = document.querySelector('[data-testid="media-keys-error"]');
+      return el?.getAttribute('role') === 'alert' &&
+        el.getAttribute('aria-live') === 'assertive' &&
+        el.getAttribute('aria-atomic') === 'true';
+    })()`),
+    true,
+    'load failure is exposed as an assertive atomic alert',
+  );
   assert.equal(
     await evalJs(`document.querySelectorAll('[data-testid^="media-key-input-"]').length`),
     0,
