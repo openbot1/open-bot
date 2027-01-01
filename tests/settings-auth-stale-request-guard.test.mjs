@@ -68,6 +68,11 @@ test('reverse-order overlapping reloads keep profile, identities, providers and 
   const newer = h.begin();
   h.calls[1].resolve({ userId: 'new', displayName: 'New', createdAt: 2 });
   await Promise.resolve();
+  h.calls[1].resolve([{ providerId: 'old-provider', identity: { id: 'old-id' } }]);
+  await older;
+  assert.equal(h.state.profile.userId, 'new');
+  assert.equal(h.state.identities.length, 0);
+  assert.equal(h.state.loading, true, 'older finally cannot clear the newer request loading state');
   h.calls[3].resolve([{ providerId: 'new-provider', identity: { id: 'new-id' } }]);
   await Promise.resolve();
   h.calls[4].resolve([{ id: 'new-oauth', label: 'New OAuth' }]);
@@ -75,11 +80,6 @@ test('reverse-order overlapping reloads keep profile, identities, providers and 
   assert.equal(h.state.loading, false);
   assert.equal(h.state.profile.userId, 'new');
   assert.equal(h.state.profileName, 'New');
-  assert.equal(h.state.identities[0].providerId, 'new-provider');
-  assert.equal(h.state.providers[0].id, 'new-oauth');
-  h.calls[2].resolve([{ providerId: 'old-provider', identity: { id: 'old-id' } }]);
-  await older;
-  assert.equal(h.state.profile.userId, 'new');
   assert.equal(h.state.identities[0].providerId, 'new-provider');
   assert.equal(h.state.providers[0].id, 'new-oauth');
 });
@@ -93,6 +93,8 @@ test('a newer identities failure remains authoritative when an older request com
   h.calls[2].resolve({ userId: 'new', displayName: 'New', createdAt: 2 });
   await Promise.resolve();
   h.calls[3].reject(new Error('identities unavailable'));
+  await Promise.resolve();
+  h.calls[4].resolve([{ id: 'new-oauth', label: 'New OAuth' }]);
   await newer;
   assert.equal(h.state.error, 'Could not load auth');
   assert.equal(h.state.loading, false);
