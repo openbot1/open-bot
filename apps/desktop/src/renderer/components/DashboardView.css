@@ -18,6 +18,8 @@
 }
 
 .dashboard-view__heading { min-width: 0; }
+.dashboard-view__header-actions { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dashboard-view__live-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 .dashboard-view__header h2 {
   margin: 0;
   font-size: clamp(21px, 2vw, 26px);
@@ -32,7 +34,8 @@
   font-size: 10px;
   letter-spacing: .025em;
 }
-.dashboard-view__back { flex: 0 0 auto; min-height: 34px; white-space: nowrap; }
+.dashboard-view__back,
+.dashboard-view__refresh { flex: 0 0 auto; min-height: 34px; white-space: nowrap; }
 
 .dashboard-primary-metrics {
   display: grid;
@@ -359,6 +362,7 @@
 .dashboard-primary-metric:focus-visible,
 .dashboard-resource--action:focus-visible,
 .dashboard-view__back:focus-visible,
+.dashboard-view__refresh:focus-visible,
 .dashboard-bot-link:focus-visible,
 .dashboard-inline-action:focus-visible,
 .dashboard-view__event-log:focus-visible,
