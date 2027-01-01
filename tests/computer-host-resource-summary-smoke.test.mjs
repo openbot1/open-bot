@@ -216,9 +216,14 @@ test('real Electron Computers route renders host resources and responsive access
     true,
     'open Computers from the production sidebar route',
   );
-  await waitFor('!!document.querySelector("[data-testid=\\"computer-host-summary\\"]")'
-    + ' && !!document.querySelector("[data-testid=\\"computer-host-cpu\\"]")'
-    + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
+  // Capture the live announcement while the real host probe is pending,
+  // rather than after the workspace settles and the status becomes empty.
+  await waitFor('(() => { const node = document.querySelector("[data-testid=\\\"computers-loading-announcement\\\"]"); return !!node && !!node.textContent.trim(); })()',
+    15_000, 'non-empty Computers loading announcement');
+  await captureAccessibilityEvidence('computer-host-summary-ax-tree.json');
+  await waitFor('!!document.querySelector("[data-testid=\\\"computer-host-summary\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"computer-host-cpu\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"computer-host-memory\\\"]")',
   45_000, 'real host probe and CPU/RAM metric columns');
 
   const workspace = await evalJs('(() => {'
@@ -258,7 +263,7 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(workspace.legacyCardMarkupAbsent, true, 'rejected repeated dashboard-card markup is absent');
   assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
   assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
-  await captureAccessibilityEvidence('computer-host-summary-ax-tree.json');
+
 
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
