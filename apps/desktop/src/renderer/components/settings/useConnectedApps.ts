@@ -185,6 +185,7 @@ export function useConnectedApps(): ConnectedAppsData {
   // after a failed first load); the error is cleared when such a load
   // starts so the view shows loading instead of a stale error.
   const loadConnectedApps = async () => {
+    if (!mountedRef.current) return;
     const requestId = ++appsRequestRef.current;
     const isCurrent = () => mountedRef.current && appsRequestRef.current === requestId;
     const showLoading = !appsLoadedOnce.current;
@@ -251,6 +252,7 @@ export function useConnectedApps(): ConnectedAppsData {
   // Every mutation refreshes `apps:list` too, because enabling or
   // disabling Composio registers or unregisters apps in the catalog.
   const loadComposioState = async () => {
+    if (!mountedRef.current) return;
     const requestId = ++composioRequestRef.current;
     const isCurrent = () => mountedRef.current && composioRequestRef.current === requestId;
     const showLoading = !composioLoadedOnce.current;
@@ -278,6 +280,7 @@ export function useConnectedApps(): ConnectedAppsData {
   // toolkits — ONLY when the user presses the button (see the note
   // at the state above).
   const refreshComposioConnectionStatus = async () => {
+    if (!mountedRef.current) return;
     if (!composioState) return;
     const enabled = composioState.apps.filter((a) => a.enabled).map((a) => a.toolkit);
     if (enabled.length === 0) return;
@@ -307,6 +310,7 @@ export function useConnectedApps(): ConnectedAppsData {
   // (e.g. a missing key on manual poll) surface via composioPollError
   // instead of crashing the screen.
   const loadComposioPollStatus = async () => {
+    if (!mountedRef.current) return;
     const requestId = ++composioPollRequestRef.current;
     const isCurrent = () => mountedRef.current && composioPollRequestRef.current === requestId;
     const showLoading = !composioPollLoadedOnce.current;
