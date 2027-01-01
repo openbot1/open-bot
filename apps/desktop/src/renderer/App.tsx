@@ -389,6 +389,7 @@ export default function App() {
       if (historyLoadSeq.current !== seq || selectedBotIdRef.current !== botId) return;
       if (sendInFlightRef.current?.botId === botId) return;
       setMessages([]);
+      setLoadError(translateRef.current('thread.loadError'));
     }
   }, []);
 
