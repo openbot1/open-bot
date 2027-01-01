@@ -117,7 +117,10 @@ test('v28 time-travel: blockTimeline + factTimeline ke ro lich su', async () => 
     );
     const factTimeline = store.timeTravel.factTimeline('user');
     assert.equal(factTimeline.length, 2);
-    assert.match(factTimeline[0].validWindow, /Hanoi|2026/);
+    assert.ok(
+      factTimeline[0].validWindow.includes(factTimeline[0].fact.validFrom),
+      'the historical window includes the original fact validFrom timestamp',
+    );
     assert.equal(factTimeline[0].fact.status, 'superseded');
     assert.equal(factTimeline[1].fact.status, 'active');
     assert.equal(factTimeline[1].fact.object, 'Saigon');
