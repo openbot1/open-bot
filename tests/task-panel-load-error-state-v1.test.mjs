@@ -30,6 +30,11 @@ test('TaskPanel announces and visibly reports load failure without presenting a 
   assert.match(PANEL, /\{!loading && error && \([\s\S]*?role="alert"[\s\S]*?t\('app\.loadBotsError'\)/);
   assert.match(PANEL, /\{!loading && !error && tasks\.length === 0 && \(/);
   assert.match(PANEL, /onClick=\{onRefresh\} disabled=\{loading\}/, 'refresh remains available after failure');
+  assert.match(FIXTURE, /function failTaskPanelLoad\(\): boolean/);
+  assert.match(FIXTURE, /render\(false, \[\], true\)/);
+  assert.match(VISUAL_SMOKE, /__failTaskPanelLoad/);
+  assert.match(VISUAL_SMOKE, /task-panel-error-desktop-1440x900\.png/);
+  assert.match(VISUAL_SMOKE, /role=alert/);
   assert.match(CSS, /\.task-panel__error\s*\{[\s\S]*?border:\s*1px solid var\(--border\)[\s\S]*?color:\s*var\(--text\)/);
 });
 
