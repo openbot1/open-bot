@@ -13,6 +13,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import fsDefault from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
@@ -25,6 +27,7 @@ import {
   canPerform,
   listFleetAuditEvents,
   loadFleetConsoleUsers,
+  verifyFleetAuditLog,
 } from '../packages/core/dist/fleet/index.js';
 
 function tmpDir() {
@@ -173,7 +176,13 @@ test('console: role changes append audit events with from/to detail', () => {
   assert.equal(events.length, 1);
   assert.equal(events[0].actor, 'alice');
   assert.equal(events[0].target, 'user:bob');
-  assert.deepEqual(events[0].detail, { from: 'viewer', to: 'operator' });
+  assert.equal(events[0].detail?.from, 'viewer');
+  assert.equal(events[0].detail?.to, 'operator');
+  assert.equal(events[0].detail?.phase, 'applied');
+  assert.equal(typeof events[0].detail?.operationId, 'string');
+  assert.match(String(events[0].detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(events[0].detail?.nextStateSha256), /^[a-f0-9]{64}$/);
+  assert.notEqual(events[0].detail?.previousStateSha256, events[0].detail?.nextStateSha256);
 });
 
 // --- bot overview ----------------------------------------------------------
@@ -206,3 +215,155 @@ test('overview: unmeasured usage is null, never faked to zero', () => {
   assert.equal(row.diskUsedPercent, null);
   assert.equal(row.cpuSecondsTotal, null);
 });
+
+
+test('console: intent append failure refuses every users-directory mutation before changing state', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
+  fleetConsole.addUser({ userId: 'bob', role: 'operator' }, 'admin');
+  fleetConsole.addUser({ userId: 'viewer', role: 'viewer' }, 'admin');
+  fleetConsole.assignWorkspace('bob', 'fw-1', 'admin');
+
+  const mutations = [
+    () => fleetConsole.addUser({ userId: 'carol', role: 'viewer' }, 'admin'),
+    () => fleetConsole.setRole('viewer', 'operator', 'admin'),
+    () => fleetConsole.removeUser('viewer', 'admin'),
+    () => fleetConsole.assignWorkspace('bob', 'fw-2', 'admin'),
+    () => fleetConsole.unassignWorkspace('bob', 'fw-1', 'admin'),
+  ];
+
+  for (const mutate of mutations) {
+    const usersPath = path.join(dir, 'fleet-users.json');
+    const beforeUsers = fs.readFileSync(usersPath);
+    const beforeAudit = fs.readFileSync(path.join(dir, 'fleet.jsonl'));
+    const originalAppend = fsDefault.appendFileSync;
+    try {
+      fsDefault.appendFileSync = (...args) => {
+        throw new Error('injected fleet audit storage failure');
+      };
+      syncBuiltinESMExports();
+      assert.throws(mutate, /injected fleet audit storage failure/);
+    } finally {
+      fsDefault.appendFileSync = originalAppend;
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(fs.readFileSync(usersPath), beforeUsers, 'users state must be byte-identical when intent cannot be appended');
+    assert.deepEqual(fs.readFileSync(path.join(dir, 'fleet.jsonl')), beforeAudit, 'audit log remains byte-identical after refused mutation');
+    assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: listFleetAuditEvents(dir).length });
+  }
+});
+
+test('console: failure to append applied event restores the prior directory and records rollback', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
+  const usersPath = path.join(dir, 'fleet-users.json');
+  const beforeUsers = fs.readFileSync(usersPath);
+  const originalAppend = fsDefault.appendFileSync;
+  let appendCount = 0;
+
+  try {
+    fsDefault.appendFileSync = (...args) => {
+      appendCount += 1;
+      if (appendCount === 2) throw new Error('injected applied-event append failure');
+      return originalAppend(...args);
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () => fleetConsole.addUser({ userId: 'carol', role: 'viewer' }, 'admin'),
+      /was rolled back because audit confirmation failed/,
+    );
+  } finally {
+    fsDefault.appendFileSync = originalAppend;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(fleetConsole.getUser('carol'), undefined, 'failed audit completion must not leave the new user applied');
+  assert.deepEqual(fs.readFileSync(usersPath), beforeUsers, 'rollback restores the exact previous users snapshot');
+  const events = listFleetAuditEvents(dir);
+  assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.rolled-back']);
+  assert.equal(events.at(-1)?.detail?.operationId, events.at(-2)?.detail?.operationId);
+  assert.equal(events.at(-1)?.detail?.previousStateSha256, events.at(-2)?.detail?.previousStateSha256);
+  assert.equal(events.at(-1)?.detail?.nextStateSha256, events.at(-2)?.detail?.nextStateSha256);
+  assert.match(String(events.at(-2)?.detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(events.at(-2)?.detail?.nextStateSha256), /^[a-f0-9]{64}$/);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
+});
+
+test('console: state-save failure after intent append writes a failed resolution', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
+  const usersPath = path.join(dir, 'fleet-users.json');
+  const beforeUsers = fs.readFileSync(usersPath);
+  const originalRename = fsDefault.renameSync;
+  try {
+    fsDefault.renameSync = (source, destination) => {
+      if (String(destination) === usersPath) throw new Error('injected fleet users rename failure');
+      return originalRename(source, destination);
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () => fleetConsole.addUser({ userId: 'carol', role: 'viewer' }, 'admin'),
+      /injected fleet users rename failure/,
+    );
+  } finally {
+    fsDefault.renameSync = originalRename;
+    syncBuiltinESMExports();
+  }
+  assert.deepEqual(fs.readFileSync(usersPath), beforeUsers, 'failed atomic rename must leave the prior users file intact');
+  const events = listFleetAuditEvents(dir);
+  assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.failed']);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
+});
+
+
+test('console: failed rollback leaves a needs-recovery intent with before/after digests', () => {
+  const dir = tmpDir();
+  const fleetConsole = new FleetConsole(dir);
+  fleetConsole.addUser({ userId: 'admin', role: 'admin' }, 'system');
+  const usersPath = path.join(dir, 'fleet-users.json');
+  const beforeUsers = fs.readFileSync(usersPath);
+  const originalAppend = fsDefault.appendFileSync;
+  const originalRename = fsDefault.renameSync;
+  let appendCount = 0;
+  let renameCount = 0;
+
+  try {
+    fsDefault.appendFileSync = (...args) => {
+      appendCount += 1;
+      if (appendCount === 2) throw new Error('injected applied-event append failure');
+      return originalAppend(...args);
+    };
+    fsDefault.renameSync = (source, destination) => {
+      if (String(destination) === usersPath) {
+        renameCount += 1;
+        if (renameCount === 2) throw new Error('injected rollback rename failure');
+      }
+      return originalRename(source, destination);
+    };
+    syncBuiltinESMExports();
+    assert.throws(
+      () => fleetConsole.addUser({ userId: 'carol', role: 'viewer' }, 'admin'),
+      /manual reconciliation is required/,
+    );
+  } finally {
+    fsDefault.appendFileSync = originalAppend;
+    fsDefault.renameSync = originalRename;
+    syncBuiltinESMExports();
+  }
+
+  assert.equal(fleetConsole.getUser('carol')?.role, 'viewer', 'failed rollback leaves the after snapshot applied');
+  assert.notDeepEqual(fs.readFileSync(usersPath), beforeUsers, 'the failed rollback does not claim the previous snapshot was restored');
+  const events = listFleetAuditEvents(dir);
+  assert.deepEqual(events.slice(-2).map((event) => event.action), ['console.user-add.intent', 'console.user-add.needs-recovery']);
+  const [intent, resolution] = events.slice(-2);
+  assert.equal(intent.detail?.operationId, resolution.detail?.operationId);
+  assert.equal(intent.detail?.previousStateSha256, resolution.detail?.previousStateSha256);
+  assert.equal(intent.detail?.nextStateSha256, resolution.detail?.nextStateSha256);
+  assert.match(String(intent.detail?.previousStateSha256), /^[a-f0-9]{64}$/);
+  assert.match(String(intent.detail?.nextStateSha256), /^[a-f0-9]{64}$/);
+  assert.deepEqual(verifyFleetAuditLog(dir), { ok: true, checked: events.length });
+});
+
