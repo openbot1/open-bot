@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import './SkillsView.css';
 import { useT } from '../i18n/useT';
 import { redactDisplayValue } from './displayValueRedaction';
 
@@ -22,6 +23,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [viewing, setViewing] = useState('');
   const [viewContent, setViewContent] = useState('');
   const [viewLoading, setViewLoading] = useState(false);
+  // Ignore slow readSkill responses after another skill is opened, the panel closes, or the view unmounts.
+  const skillReadSequenceRef = useRef(0);
   // v0.66b: form to install a new skill from pasted text.
   const [installName, setInstallName] = useState('');
   const [installContent, setInstallContent] = useState('');
@@ -42,6 +45,9 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   };
   useEffect(() => {
     void load();
+    return () => {
+      skillReadSequenceRef.current += 1;
+    };
   }, []);
 
   const toggle = async (name: string, enabled: boolean) => {
@@ -69,24 +75,34 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
 
   // v0.66b: open/close the panel showing one skill's full SKILL.md.
   // The content loads on demand (not preloaded for every listed skill).
+  const closeSkillContent = () => {
+    skillReadSequenceRef.current += 1;
+    setViewing('');
+    setViewContent('');
+    setViewLoading(false);
+  };
+
   const viewSkill = async (name: string) => {
     if (viewing === name) {
-      setViewing('');
-      setViewContent('');
+      closeSkillContent();
       return;
     }
+    const requestId = ++skillReadSequenceRef.current;
     setViewing(name);
     setViewContent('');
     setViewLoading(true);
     try {
       const res = await window.openBot.readSkill(name);
+      if (requestId !== skillReadSequenceRef.current) return;
       setViewContent(res.content);
       setError('');
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('skills.readError'))));
-      setViewing('');
+      if (requestId === skillReadSequenceRef.current) {
+        setError(String(redactDisplayValue(e instanceof Error ? e.message : t('skills.readError'))));
+        setViewing('');
+      }
     } finally {
-      setViewLoading(false);
+      if (requestId === skillReadSequenceRef.current) setViewLoading(false);
     }
   };
 
@@ -102,8 +118,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
       setInstallSuccess(t('skills.installSuccess', { name: installed.name }));
       setInstallName('');
       setInstallContent('');
-      setViewing('');
-      setViewContent('');
+      closeSkillContent();
       await load();
     } catch (e) {
       setInstallError(String(redactDisplayValue(e instanceof Error ? e.message : t('skills.installError'))));
@@ -113,7 +128,10 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   };
 
   return (
-    <div className="panel">
+    <div className="panel skills-view">
+      <span className="skills-view-status" role="status" aria-live="polite" aria-atomic="true">
+        {loading ? t('skills.loading') : viewLoading ? t('skills.contentLoading') : installing ? t('skills.installing') : installSuccess}
+      </span>
       <button className="btn secondary" onClick={onBack}>{t('skills.back')}</button>
       <h2>{t('skills.title')}</h2>
       <p>{t('skills.intro')}</p>
@@ -128,36 +146,42 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
         {error}
       </div>
       {skills.map((s) => (
-        <section key={s.name} className="card">
+        <section key={s.name} className="card skills-card">
           <h3>{s.name} <span className="badge">v{s.version}</span> {s.source === 'builtin' && <span>{t('skills.builtin')}</span>}</h3>
           <p>{s.description}</p>
           {s.whenToUse && <p><em>{t('skills.whenToUse')}: {s.whenToUse}</em></p>}
           {s.tools.length > 0 && <p>{t('skills.tools')}: {s.tools.join(', ')}</p>}
           {s.pluginId && <p>{t('skills.fromPlugin')}: {s.pluginId}</p>}
-          <label>
-            <input type="checkbox" checked={s.enabled} onChange={(e) => void toggle(s.name, e.target.checked)} />
-            {t('skills.enabled')}
-          </label>
-          <button
-            className="btn secondary"
+          <div className="skills-card-actions">
+            <label className="skills-enabled-toggle">
+              <input
+                type="checkbox"
+                checked={s.enabled}
+                onChange={(e) => void toggle(s.name, e.target.checked)}
+              />
+              <span>{t('skills.enabled')}</span>
+            </label>
+            <button
+              className="btn secondary"
             data-testid={`skill-view-${s.name}`}
             onClick={() => void viewSkill(s.name)}
           >
             {viewing === s.name ? t('skills.hideContent') : t('skills.viewContent')}
-          </button>
+            </button>
+          </div>
           {viewing === s.name && (
             <div>
               {viewLoading && <p>{t('skills.contentLoading')}</p>}
               {!viewLoading && viewContent && (
                 <pre
                   data-testid="skill-content"
-                  style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', maxHeight: '60vh', overflow: 'auto' }}
+                  className="skills-skill-content"
                 >
                   {viewContent}
                 </pre>
               )}
               {!viewLoading && viewContent && (
-                <button className="btn secondary" onClick={() => { setViewing(''); setViewContent(''); }}>
+                <button className="btn secondary" onClick={closeSkillContent}>
                   {t('skills.close')}
                 </button>
               )}
@@ -171,7 +195,7 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           already doubles as the retry after a load error. */}
       {skills.length === 0 && !loading && !error && <p>{t('skills.empty')}</p>}
       <button className="btn secondary" onClick={() => void reload()}>{t('skills.reload')}</button>
-      <section className="card">
+      <section className="card skills-install-card">
         <h3>{t('skills.installTitle')}</h3>
         <p>{t('skills.installIntro')}</p>
         <div
@@ -184,8 +208,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
           {installError}
         </div>
         {installSuccess && <p>{installSuccess}</p>}
-        <label>
-          {t('skills.installName')}
+        <label className="skills-install-field">
+          <span>{t('skills.installName')}</span>
           <input
             id="skill-install-name"
             type="text"
@@ -194,8 +218,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
             onChange={(e) => setInstallName(e.target.value)}
           />
         </label>
-        <label>
-          {t('skills.installContent')}
+        <label className="skills-install-field">
+          <span>{t('skills.installContent')}</span>
           <textarea
             id="skill-install-content"
             value={installContent}

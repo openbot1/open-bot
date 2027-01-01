@@ -519,3 +519,37 @@ test('renderer: connectors loading / error + retry, top-level Settings retry, Sk
   assert.equal(await evalJs(`window.__mountSkills('skills-empty')`), true, 'mounting SkillsView empty');
   await waitFor(bodyHas('Chưa có kỹ năng nào.'), 10_000, 'skills empty line to appear');
 });
+
+test('renderer: SkillsView ignores late readSkill results after a new selection, close, and unmount', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountSkills('skills-read-race')`), true, 'mounting SkillsView with deferred skill reads');
+  await waitFor(`document.body.textContent.includes('notes') && document.body.textContent.includes('research')`, 10_000, 'both skills to list');
+
+  assert.equal(await evalJs(clickTestId('skill-view-notes')), true, 'opening notes content');
+  assert.equal(await evalJs(clickTestId('skill-view-research')), true, 'switching to research before notes resolves');
+  await waitFor(`window.__skillReadRequests().join(',') === 'notes,research'`, 10_000, 'both deferred reads to start');
+
+  assert.equal(await evalJs(`window.__resolveSkillRead('notes', 'stale-notes-result')`), true, 'resolving the older notes request first');
+  await sleep(120);
+  assert.equal(await evalJs(`document.querySelector('[data-testid="skill-content"]')?.textContent ?? ''`), '', 'stale notes response must not replace research loading state');
+
+  assert.equal(await evalJs(`window.__resolveSkillRead('research', 'current-research-result')`), true, 'resolving the current research request');
+  await waitFor(`document.querySelector('[data-testid="skill-content"]')?.textContent.includes('current-research-result')`, 10_000, 'current research result to render');
+  assert.equal(await evalJs(`document.querySelector('[data-testid="skill-content"]')?.textContent.includes('stale-notes-result')`), false, 'stale notes content must not appear');
+
+  // Closing while a read is pending invalidates it even if it resolves afterwards.
+  assert.equal(await evalJs(clickTestId('skill-view-research')), true, 'closing the research panel');
+  assert.equal(await evalJs(clickTestId('skill-view-notes')), true, 'opening notes for close-in-flight test');
+  await waitFor(`window.__skillReadRequests().length === 3`, 10_000, 'third read to start');
+  assert.equal(await evalJs(clickTestId('skill-view-notes')), true, 'closing notes before the third read resolves');
+  assert.equal(await evalJs(`window.__resolveSkillRead('notes', 'closed-panel-stale-result')`), true, 'resolving the closed panel request');
+  await sleep(120);
+  assert.equal(await evalJs(`document.querySelector('[data-testid="skill-content"]')`), null, 'closed panel must remain closed after late completion');
+
+  // Unmount while a read is pending and settle it afterwards.
+  assert.equal(await evalJs(clickTestId('skill-view-research')), true, 'opening research for unmount test');
+  await waitFor(`window.__skillReadRequests().length === 4`, 10_000, 'fourth read to start');
+  assert.equal(await evalJs(`(() => { window.__unmountSettings(); return document.getElementById('root')?.children.length === 0; })()`), true, 'unmounting SkillsView while read is pending');
+  assert.equal(await evalJs(`window.__resolveSkillRead('research', 'unmounted-stale-result')`), true, 'settling the request after unmount');
+  await sleep(120);
+  assert.equal(await evalJs(`document.getElementById('root')?.children.length`), 0, 'unmounted SkillsView must stay unmounted');
+});

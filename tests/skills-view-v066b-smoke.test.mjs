@@ -189,6 +189,45 @@ async function typeInto(selector, text) {
   })()`);
 }
 
+async function sendCdp(method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const id = nextId++;
+    const timer = setTimeout(() => {
+      pending.delete(id);
+      reject(new Error(`CDP ${method} timed out after 10000ms`));
+    }, 10_000);
+    pending.set(id, (message) => {
+      clearTimeout(timer);
+      if (message.error) return reject(new Error(`CDP ${message.error.message ?? JSON.stringify(message.error)}`));
+      resolve(message.result ?? {});
+    });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+async function captureSkillsScreenshot(filename, width, height) {
+  await sendCdp('Emulation.setDeviceMetricsOverride', {
+    width, height, deviceScaleFactor: 1, mobile: false, screenWidth: width, screenHeight: height,
+  });
+  await sleep(180);
+  const geometry = await evalJs(`(() => ({
+    viewportWidth: window.innerWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    viewportHeight: window.innerHeight,
+  }))()`);
+  assert.ok(geometry.documentWidth <= geometry.viewportWidth + 1,
+    `Skills workspace must not overflow the ${width}px viewport: ${JSON.stringify(geometry)}`);
+  const screenshot = await sendCdp('Page.captureScreenshot', {
+    format: 'png', fromSurface: true, captureBeyondViewport: false,
+  });
+  assert.ok(screenshot.data, `Chromium must return screenshot bytes for ${filename}`);
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance', 'skills-view');
+  fs.mkdirSync(directory, { recursive: true });
+  const outputPath = path.join(directory, filename);
+  fs.writeFileSync(outputPath, Buffer.from(screenshot.data, 'base64'));
+  assert.ok(fs.statSync(outputPath).size > 0, `visual evidence must be non-empty: ${filename}`);
+}
+
 test.before(async () => {
   if (!hasDisplay) return;
   await launchApp();
@@ -219,6 +258,10 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
     'picking Skills in the menu',
   );
   await waitFor(`document.body.textContent.includes('code-review')`, 15_000, 'builtin skills to list');
+  await sendCdp('Page.enable');
+  await captureSkillsScreenshot('skills-list-desktop-1440x900.png', 1440, 900);
+  await captureSkillsScreenshot('skills-list-phone-390x844.png', 390, 844);
+  await sendCdp('Emulation.clearDeviceMetricsOverride');
 
   // View the full SKILL.md of a builtin skill.
   assert.equal(await clickTestId('skill-view-code-review'), true, 'clicking view content on code-review');
@@ -230,6 +273,9 @@ test('smoke: SkillsView view content + install a new skill', { skip: !hasDisplay
   const content = await evalJs(`document.querySelector('[data-testid="skill-content"]').textContent`);
   assert.ok(content.includes('name: code-review'), 'panel shows the frontmatter');
   assert.ok(content.includes('description: Review code changes'), 'panel shows the description');
+  await captureSkillsScreenshot('skills-detail-desktop-1440x900.png', 1440, 900);
+  await captureSkillsScreenshot('skills-detail-phone-390x844.png', 390, 844);
+  await sendCdp('Emulation.clearDeviceMetricsOverride');
 
   // Install a new skill through the form.
   assert.equal(await typeInto('#skill-install-name', 'ghi-chep-nhanh'), true, 'typing the new skill name');
