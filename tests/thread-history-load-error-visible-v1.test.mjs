@@ -11,6 +11,7 @@ test('thread history failures are surfaced only for the current bot and latest r
   const handler = app.slice(start, end);
   assert.match(handler, /historyLoadSeq\.current !== seq \|\| selectedBotIdRef\.current !== botId\) return;/);
   assert.match(handler, /if \(sendInFlightRef\.current\?\.botId === botId\) return;/);
+  assert.match(handler, /setLoadError\(''\);\\s*setMessages\(rows\)/, 'a successful current history load clears the prior failure banner');
   assert.match(handler, /catch \{[\s\S]*?setMessages\(\[\]\);\s*setLoadError\(translateRef\.current\('thread\.loadError'\)\);/);
   assert.doesNotMatch(handler, /catch \(e\)|e instanceof Error|e\.message/, 'untrusted raw exception text is not surfaced');
 });
