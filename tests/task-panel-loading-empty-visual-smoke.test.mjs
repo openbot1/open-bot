@@ -209,7 +209,7 @@ test('Task Panel loading and settled empty states preserve one live region in re
   const errorAx = await cdpCall('Accessibility.getFullAXTree');
   const alertNodes = (errorAx.nodes ?? []).filter((node) => node.role?.value === 'alert');
   assert.equal(alertNodes.length, 1, 'Chromium accessibility tree exposes one alert for the failure');
-  fs.writeFileSync(path.join(outputDir, 'task-panel-error-ax-tree.json'), JSON.stringify(errorAx.nodes ?? [], null, 2) + '\\n');
+  fs.writeFileSync(path.join(outputDir, 'task-panel-error-ax-tree.json'), JSON.stringify(errorAx.nodes ?? [], null, 2) + '\n');
   for (const viewport of [{ width: 1440, height: 900, mobile: false, key: 'desktop' }, { width: 390, height: 844, mobile: true, key: 'phone' }]) {
     await capture(viewport.width, viewport.height, viewport.mobile, `task-panel-error-${viewport.key === 'desktop' ? 'desktop-1440x900' : 'mobile-390x844'}.png`);
     horizontalOverflow.error[viewport.key] = await evalJs('document.documentElement.scrollWidth > window.innerWidth');
@@ -236,10 +236,12 @@ test('Task Panel loading and settled empty states preserve one live region in re
     states: ['initial loading', 'failed load with alert', 'settled empty result'],
     screenshots: [
       'task-panel-loading-desktop-1440x900.png', 'task-panel-loading-mobile-390x844.png',
-      'task-panel-error-desktop-1440x900.png', 'task-panel-error-mobile-390x844.png',\n      'task-panel-empty-desktop-1440x900.png', 'task-panel-empty-mobile-390x844.png',
+      'task-panel-error-desktop-1440x900.png', 'task-panel-error-mobile-390x844.png',
+      'task-panel-empty-desktop-1440x900.png', 'task-panel-empty-mobile-390x844.png',
     ],
     viewports: [{ width: 1440, height: 900 }, { width: 390, height: 844 }],
-    liveRegion: { role: 'status', ariaLive: 'polite', ariaAtomic: true },
+    liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,
+    errorAlertCount: alertNodes.length,
     liveRegionNodeStable: true, refreshLabelStable: true, refreshClickedAfterLoad: true,\n    errorAlertCount: alertNodes.length,
     horizontalOverflow, chromiumStatusNodes: statusNodes.length, spokenScreenReaderAcceptance: false,
   };
