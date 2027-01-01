@@ -89,6 +89,7 @@ jobs:
           if (evidence.states.find((state) => state.name === 'ipc-rejection').ax.alertRoleCount !== 1) throw new Error('IPC failure is not exactly one AX alert');
           if (evidence.states.find((state) => state.name === 'missing-handler').ax.alertRoleCount !== 1) throw new Error('Missing handler is not exactly one AX alert');
           if (evidence.states.some((state) => state.ax.statusRoleCount !== 1)) throw new Error('Persistent status region is missing from the AX tree');
+          if (evidence.states.some((state) => state.ax.statusLive !== 'polite' || state.ax.statusAtomic !== true)) throw new Error('Persistent status region lacks polite/atomic AX semantics');
           console.log('Verified DoctorPanel real-Electron screenshots and AX evidence:', evidence.headSha);
           NODE
       - name: Upload DoctorPanel screenshots and accessibility evidence
