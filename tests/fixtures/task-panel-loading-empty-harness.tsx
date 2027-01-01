@@ -8,12 +8,12 @@ let root: Root | null = null;
 let refreshCount = 0;
 const rootElement = () => document.getElementById('root');
 
-function render(loading: boolean, tasks: TaskView[]): boolean {
+function render(loading: boolean, tasks: TaskView[], error = false): boolean {
   const element = rootElement();
   if (!element) return false;
   if (!root) root = createRoot(element);
   flushSync(() => {
-    root?.render(<TaskPanel tasks={tasks} loading={loading} onRefresh={() => { refreshCount += 1; }} />);
+    root?.render(<TaskPanel tasks={tasks} loading={loading} error={error} onRefresh={() => { refreshCount += 1; }} />);
   });
   return true;
 }
@@ -26,6 +26,10 @@ function mountTaskPanelHarness(): boolean {
 
 function settleTaskPanelLoad(): boolean {
   return render(false, []);
+}
+
+function failTaskPanelLoad(): boolean {
+  return render(false, [], true);
 }
 
 function showTaskPanelRows(): boolean {
@@ -44,5 +48,6 @@ function getTaskPanelRefreshCount(): number {
 const target = window as unknown as Record<string, unknown>;
 target.__mountTaskPanelHarness = mountTaskPanelHarness;
 target.__settleTaskPanelLoad = settleTaskPanelLoad;
+target.__failTaskPanelLoad = failTaskPanelLoad;
 target.__showTaskPanelRows = showTaskPanelRows;
 target.__getTaskPanelRefreshCount = getTaskPanelRefreshCount;
