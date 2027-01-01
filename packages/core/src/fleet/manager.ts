@@ -8,10 +8,11 @@
  * - `usage.jsonl` — usage ledger.
  * - `workspaces/<id>/` — thư mục dữ liệu riêng từng workspace.
  *
- * Thứ tự ghi như TeamStore: lưu state trước, ghi audit sau; nếu ghi
- * audit lỗi thì throw để caller biết (state đã đổi nhưng event thiếu).
- * Quyết định TỪ CHỐI (vd máy không đủ sức chứa) chỉ ghi vào decision
- * log (không có gì thay đổi nên không có audit event).
+ * Các mutation registry-only được bảo vệ bằng audit intent trước khi
+ * thay registry và có rollback nếu event applied không ghi được. Các luồng
+ * có side effect (tạo/xoá thư mục, service lifecycle) chưa được chuyển sang
+ * transaction helper này và vẫn là phần việc riêng của #640. Quyết định
+ * TỪ CHỐI (vd máy không đủ sức chứa) chỉ ghi vào decision log.
  *
  * Manager giữ FleetServiceManager trong bộ nhớ — sau khi app khởi
  * động lại, service được coi là 'stopped' cho tới khi start lại
@@ -21,7 +22,7 @@
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { probeMachine, type ProbeDeps } from '../compute/probe';
 import type { MachineProfile, PlannerPolicy } from '../compute/types';
 import {
@@ -49,6 +50,7 @@ import {
   FLEET_AUTO_PORT_MIN,
   createFleetWorkspace,
   findFleetWorkspace,
+  getFleetRegistryPath,
   loadFleetWorkspaces,
   pickFreePort,
   removeFleetWorkspace,
@@ -96,6 +98,110 @@ async function isPortFree(port: number): Promise<boolean> {
       server.close(() => resolve(true));
     });
   });
+}
+
+type FleetRegistryMutationPhase = 'intent' | 'applied' | 'failed' | 'rolled-back' | 'needs-recovery';
+
+interface FleetRegistryMutationAuditInput {
+  actor: string;
+  action: string;
+  target: string;
+  detail?: Record<string, unknown>;
+}
+
+function fleetRegistryStateSha256(workspaces: FleetWorkspace[]): string {
+  return createHash('sha256').update(JSON.stringify(workspaces)).digest('hex');
+}
+
+function appendFleetRegistryMutationPhase(
+  rootDir: string,
+  input: FleetRegistryMutationAuditInput,
+  operationId: string,
+  phase: FleetRegistryMutationPhase,
+): void {
+  appendFleetAuditEvent(rootDir, {
+    actor: input.actor,
+    action: phase === 'applied' ? input.action : `${input.action}.${phase}`,
+    target: input.target,
+    detail: {
+      ...(input.detail ?? {}),
+      operationId,
+      phase,
+    },
+  });
+}
+
+/**
+ * Transaction for registry-only changes. This is synchronous write-ahead
+ * ordering, not fsync/power-loss durability or cross-process serialization.
+ */
+function commitFleetRegistryMutation<T>(
+  rootDir: string,
+  previous: FleetWorkspace[],
+  next: FleetWorkspace[],
+  result: T,
+  audit: FleetRegistryMutationAuditInput,
+): T {
+  const operationId = randomUUID();
+  const mutationAudit: FleetRegistryMutationAuditInput = {
+    ...audit,
+    detail: {
+      ...(audit.detail ?? {}),
+      previousStateSha256: fleetRegistryStateSha256(previous),
+      nextStateSha256: fleetRegistryStateSha256(next),
+    },
+  };
+  const tempPath = `${getFleetRegistryPath(rootDir)}.tmp-${process.pid}`;
+
+  // Refuse before changing fleet.json if the intent cannot be recorded.
+  appendFleetRegistryMutationPhase(rootDir, mutationAudit, operationId, 'intent');
+
+  try {
+    saveFleetWorkspaces(rootDir, next);
+  } catch (stateError) {
+    try {
+      fs.rmSync(tempPath, { force: true });
+    } catch {
+      // A leftover temp snapshot is never authoritative.
+    }
+    try {
+      appendFleetRegistryMutationPhase(rootDir, mutationAudit, operationId, 'failed');
+    } catch {
+      // Keep the initial intent visible when the resolution append also fails.
+    }
+    throw stateError;
+  }
+
+  try {
+    appendFleetRegistryMutationPhase(rootDir, mutationAudit, operationId, 'applied');
+  } catch {
+    try {
+      saveFleetWorkspaces(rootDir, previous);
+    } catch {
+      try {
+        fs.rmSync(tempPath, { force: true });
+      } catch {
+        // The unresolved intent plus before/after hashes remain the recovery record.
+      }
+      try {
+        appendFleetRegistryMutationPhase(rootDir, mutationAudit, operationId, 'needs-recovery');
+      } catch {
+        // The initial intent remains available for manual reconciliation.
+      }
+      throw new Error(
+        `Fleet registry operation ${operationId} could not be audited or rolled back; manual reconciliation is required.`,
+      );
+    }
+
+    try {
+      appendFleetRegistryMutationPhase(rootDir, mutationAudit, operationId, 'rolled-back');
+    } catch {
+      // State is restored. The intent remains visible for manual reconciliation.
+    }
+    throw new Error(`Fleet registry operation ${operationId} was rolled back because audit confirmation failed.`);
+  }
+
+  return result;
 }
 
 export class FleetManager {
@@ -220,15 +326,19 @@ export class FleetManager {
     return finalWorkspace;
   }
 
-  /** Đổi tên workspace. */
+  /** Đổi tên workspace với audit intent trước khi thay registry. */
   renameWorkspace(id: string, name: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const next = renameFleetWorkspace(this.listWorkspaces(), id, name);
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'workspace.rename', target: `workspace:${id}`, detail: { name: name.trim() } });
+    const previous = this.listWorkspaces();
+    const next = renameFleetWorkspace(previous, id, name);
     const ws = findFleetWorkspace(next, id);
     if (!ws) throw new Error(`Không có workspace fleet "${id}".`);
-    return ws;
+    return commitFleetRegistryMutation(this.rootDir, previous, next, ws, {
+      actor: who,
+      action: 'workspace.rename',
+      target: `workspace:${id}`,
+      detail: { name: name.trim() },
+    });
   }
 
   /**
@@ -267,13 +377,18 @@ export class FleetManager {
     return this.getWorkspace(id);
   }
 
-  /** Kích hoạt lại workspace đã tạm dừng. */
+  /** Kích hoạt lại workspace đã tạm dừng với write-ahead audit. */
   activateWorkspace(id: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const next = setFleetWorkspaceStatus(this.listWorkspaces(), id, 'active');
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'workspace.activate', target: `workspace:${id}` });
-    return this.getWorkspace(id);
+    const previous = this.listWorkspaces();
+    const next = setFleetWorkspaceStatus(previous, id, 'active');
+    const workspace = findFleetWorkspace(next, id);
+    if (!workspace) throw new Error(`Không có workspace fleet "${id}".`);
+    return commitFleetRegistryMutation(this.rootDir, previous, next, workspace, {
+      actor: who,
+      action: 'workspace.activate',
+      target: `workspace:${id}`,
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -282,7 +397,9 @@ export class FleetManager {
 
   addMember(workspaceId: string, member: { userId: string; role: FleetRole }, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
+    const previous = this.listWorkspaces();
+    const ws = findFleetWorkspace(previous, workspaceId);
+    if (!ws) throw new Error(`Không có workspace fleet "${workspaceId}".`);
     const userId = member.userId.trim();
     if (userId.length === 0) throw new Error('userId không được rỗng.');
     if (!['admin', 'member', 'chat-only'].includes(member.role)) {
@@ -293,39 +410,48 @@ export class FleetManager {
     }
     const now = new Date().toISOString();
     const nextMembers: FleetMember[] = [...ws.members, { userId, role: member.role, addedBy: who, addedAt: now }];
-    const next = this.listWorkspaces().map((other) =>
+    const next = previous.map((other) =>
       other.id === workspaceId ? { ...other, members: nextMembers, updatedAt: now } : other,
     );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, {
+    const updated = findFleetWorkspace(next, workspaceId);
+    if (!updated) throw new Error(`Không có workspace fleet "${workspaceId}".`);
+    return commitFleetRegistryMutation(this.rootDir, previous, next, updated, {
       actor: who,
       action: 'member.add',
       target: `workspace:${workspaceId}`,
       detail: { userId, role: member.role },
     });
-    return this.getWorkspace(workspaceId);
   }
 
   removeMember(workspaceId: string, userId: string, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
+    const previous = this.listWorkspaces();
+    const ws = findFleetWorkspace(previous, workspaceId);
+    if (!ws) throw new Error(`Không có workspace fleet "${workspaceId}".`);
     if (!ws.members.some((m) => m.userId === userId)) {
       throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
     }
     const now = new Date().toISOString();
-    const next = this.listWorkspaces().map((other) =>
+    const next = previous.map((other) =>
       other.id === workspaceId
         ? { ...other, members: other.members.filter((m) => m.userId !== userId), updatedAt: now }
         : other,
     );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'member.remove', target: `workspace:${workspaceId}`, detail: { userId } });
-    return this.getWorkspace(workspaceId);
+    const updated = findFleetWorkspace(next, workspaceId);
+    if (!updated) throw new Error(`Không có workspace fleet "${workspaceId}".`);
+    return commitFleetRegistryMutation(this.rootDir, previous, next, updated, {
+      actor: who,
+      action: 'member.remove',
+      target: `workspace:${workspaceId}`,
+      detail: { userId },
+    });
   }
 
   setMemberRole(workspaceId: string, userId: string, role: FleetRole, actor?: string): FleetWorkspace {
     const who = (actor ?? currentOsUser()).trim() || 'system';
-    const ws = this.getWorkspace(workspaceId);
+    const previous = this.listWorkspaces();
+    const ws = findFleetWorkspace(previous, workspaceId);
+    if (!ws) throw new Error(`Không có workspace fleet "${workspaceId}".`);
     if (!['admin', 'member', 'chat-only'].includes(role)) {
       throw new Error("role phải là 'admin', 'member' hoặc 'chat-only'.");
     }
@@ -333,14 +459,19 @@ export class FleetManager {
       throw new Error(`"${userId}" không phải thành viên của workspace "${ws.name}".`);
     }
     const now = new Date().toISOString();
-    const next = this.listWorkspaces().map((other) =>
+    const next = previous.map((other) =>
       other.id === workspaceId
         ? { ...other, members: other.members.map((m) => (m.userId === userId ? { ...m, role } : m)), updatedAt: now }
         : other,
     );
-    saveFleetWorkspaces(this.rootDir, next);
-    appendFleetAuditEvent(this.rootDir, { actor: who, action: 'member.set-role', target: `workspace:${workspaceId}`, detail: { userId, role } });
-    return this.getWorkspace(workspaceId);
+    const updated = findFleetWorkspace(next, workspaceId);
+    if (!updated) throw new Error(`Không có workspace fleet "${workspaceId}".`);
+    return commitFleetRegistryMutation(this.rootDir, previous, next, updated, {
+      actor: who,
+      action: 'member.set-role',
+      target: `workspace:${workspaceId}`,
+      detail: { userId, role },
+    });
   }
 
   // -------------------------------------------------------------------------
