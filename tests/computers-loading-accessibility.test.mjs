@@ -24,4 +24,5 @@ test('Computers loading announcement remains mounted and updates after loading s
   assert.doesNotMatch(source, /probeLoading\s*\?\s*\(\s*<p[^>]*role="status"/);
   assert.match(source, /<p className="computers-view__empty" aria-hidden="true">\{t\('computers\.probing'\)\}<\/p>/);
   assert.match(source, /<p aria-hidden="true">\{t\('computers\.loading'\)\}<\/p>/);
+  assert.match(styles, /\\.computers-view__live-status\\s*\\{[^}]*position:\\s*absolute;[^}]*width:\\s*1px;[^}]*height:\\s*1px;[^}]*overflow:\\s*hidden;[^}]*clip:\\s*rect\\(0, 0, 0, 0\\);/s);
 });
