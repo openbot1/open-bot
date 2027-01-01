@@ -15,13 +15,14 @@
  *   401, route khác → 404. Không đọc/ghi dữ liệu workspace, không
  *   expose duyệt/xoá/credential/vòng đời computer (nguyên tắc MCP
  *   của OpenMausBot: không expose những thao tác đó).
- * - SIGTERM/SIGINT → đóng server rồi exit 0. Lỗi listen → stderr +
+ * - SIGTERM/SIGINT → đóng server rồi exit bằng sentinel graceful-stop. Lỗi listen → stderr +
  *   exit 1 (manager coi như start thất bại).
  *
  * Chạy bằng: node dist/fleet/serviceWorker.js <workspaceId> <port>
  */
 import * as crypto from 'node:crypto';
 import * as http from 'node:http';
+import { FLEET_SERVICE_GRACEFUL_EXIT_CODE } from './serviceProtocol';
 
 const workspaceId = process.argv[2] ?? '';
 const portRaw = process.argv[3] ?? '';
@@ -88,8 +89,8 @@ server.listen(port, '127.0.0.1', () => {
 });
 
 function shutdown(signal: string): void {
-  server.close(() => process.exit(0));
-  setTimeout(() => process.exit(0), 2000).unref();
+  server.close(() => process.exit(FLEET_SERVICE_GRACEFUL_EXIT_CODE));
+  setTimeout(() => process.exit(FLEET_SERVICE_GRACEFUL_EXIT_CODE), 2000).unref();
   void signal;
 }
 
