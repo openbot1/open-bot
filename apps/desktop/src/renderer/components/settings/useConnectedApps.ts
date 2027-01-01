@@ -374,6 +374,11 @@ export function useConnectedApps(): ConnectedAppsData {
   };
 
   const applyComposioState = async (next: ComposioStateView | null) => {
+    // Connection status belongs to the enabled-toolkit set in this state.
+    // Drop any in-flight check and its old result when that set changes.
+    composioConnectionRequestRef.current += 1;
+    setComposioConnectionChecking(false);
+    setComposioConnectionStatus(null);
     if (next) setComposioState(next);
     await loadConnectedApps();
   };
