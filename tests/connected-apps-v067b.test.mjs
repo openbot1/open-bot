@@ -272,6 +272,7 @@ test('hook: async reads commit only while mounted and still owning the latest re
   ]) {
     assert.ok(HOOK.includes(marker), `${name} must bind commits to the current mounted request`);
   }
+  assert.ok(HOOK.includes('if (!mountedRef.current) return;'), 'loads started by late mutation completions must not begin after unmount');
   assert.ok(HOOK.includes('mountedRef.current = false;'), 'unmount must invalidate async ownership');
   assert.ok(HOOK.includes('appsRequestRef.current += 1;'), 'unmount must invalidate Apps requests');
   assert.ok(HOOK.includes('composioRequestRef.current += 1;'), 'unmount must invalidate Composio state requests');
