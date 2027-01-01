@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   screenshots:
-    name: real Electron Task Panel loading/empty desktop, phone and AX evidence
+    name: real Electron Task Panel loading/error/empty desktop, phone and AX evidence
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -52,7 +52,7 @@ jobs:
           test "$(npm --version)" = "11.21.3"
           npm run version:check
           npm run build
-      - name: Capture Task Panel real-Electron loading and empty states
+      - name: Capture Task Panel real-Electron loading, error and empty states
         env:
           TASK_PANEL_EVIDENCE: "1"
           TASK_PANEL_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -66,6 +66,9 @@ jobs:
           for file in \
             task-panel-loading-desktop-1440x900.png \
             task-panel-loading-mobile-390x844.png \
+            task-panel-error-desktop-1440x900.png \
+            task-panel-error-mobile-390x844.png \
+            task-panel-error-ax-tree.json \
             task-panel-empty-desktop-1440x900.png \
             task-panel-empty-mobile-390x844.png \
             task-panel-ax-tree.json \
@@ -80,7 +83,8 @@ jobs:
           if (evidence.headSha !== process.env.TASK_PANEL_EXPECTED_HEAD) throw new Error('Task Panel evidence does not match PR head');
           if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Evidence is not from real Electron');
           if (evidence.liveRegionNodeStable !== true) throw new Error('The live-region DOM node was replaced during loading');
-          if (evidence.horizontalOverflow.loading.desktop || evidence.horizontalOverflow.loading.phone || evidence.horizontalOverflow.empty.desktop || evidence.horizontalOverflow.empty.phone) throw new Error('Task Panel has horizontal overflow');
+          if (!evidence.states.includes('failed load with alert') || evidence.errorAlertCount !== 1) throw new Error('Task Panel load failure was not exposed as exactly one alert');
+          if (evidence.horizontalOverflow.loading.desktop || evidence.horizontalOverflow.loading.phone || evidence.horizontalOverflow.error.desktop || evidence.horizontalOverflow.error.phone || evidence.horizontalOverflow.empty.desktop || evidence.horizontalOverflow.empty.phone) throw new Error('Task Panel has horizontal overflow');
           console.log('Verified Task Panel evidence revision:', evidence.headSha);
           NODE
       - name: Upload Task Panel desktop/phone and accessibility evidence
