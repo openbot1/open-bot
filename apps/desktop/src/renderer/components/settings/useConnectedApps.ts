@@ -447,6 +447,8 @@ export function useConnectedApps(): ConnectedAppsData {
       const state = await callOpenBot<ComposioStateView>('composio:set-user-id', 'setComposioUserId', composioUserIdDraft);
       setComposioUserIdDraft('');
       // v0.89c: changing the user id = changing the account, so the old connection status no longer applies.
+      composioConnectionRequestRef.current += 1;
+      setComposioConnectionChecking(false);
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
