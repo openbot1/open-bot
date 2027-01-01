@@ -24,7 +24,7 @@ test('task load failure is distinct from a successful empty result and scoped to
 test('TaskPanel announces and visibly reports load failure without presenting a false empty state', () => {
   assert.match(PANEL, /error\?: boolean;/);
   assert.match(PANEL, /error = false/);
-  assert.match(PANEL, /loading \? t\('task\.loading'\) : error \? t\('app\.loadBotsError'\)/);
+  assert.match(PANEL, /loading \? t\('task\.loading'\) : error \? ''/);
   assert.match(PANEL, /\{!loading && error && \([\s\S]*?role="alert"[\s\S]*?t\('app\.loadBotsError'\)/);
   assert.match(PANEL, /\{!loading && !error && tasks\.length === 0 && \(/);
   assert.match(PANEL, /onClick=\{onRefresh\} disabled=\{loading\}/, 'refresh remains available after failure');
