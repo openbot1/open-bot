@@ -201,6 +201,7 @@ test('v18 tools: correct + timeline + snapshot at (T, R)', async () => {
     oldFactId: fact.id,
     newObjectText: 'Đà Nẵng',
     reason: 'An đã chuyển nhà',
+    correctedAt: '2026-11-16T00:00:00.000Z',
     ...SCOPE,
   });
   assert.ok(corrected.includes('Da hieu chinh fact'));

@@ -221,8 +221,9 @@ test('v18 gdpr: erase by entity without orphan removal keeps the entity', () => 
 
 test('v18 gdpr: erase by time-range only touches facts created in range', () => {
   const store = freshStore();
-  seedFact(store, 'An', 'likes', 'phở bò');
-  // All facts were created "now" (2026-11-16); a 2025 range matches none.
+  const fact = seedFact(store, 'An', 'likes', 'phở bò');
+  const createdAt = Date.parse(fact.createdAt);
+  // The fact's actual creation instant is the source of truth for this range test.
   const empty = eraseV18(store, {
     kind: 'time-range',
     from: '2025-01-01T00:00:00.000Z',
@@ -235,8 +236,8 @@ test('v18 gdpr: erase by time-range only touches facts created in range', () => 
   // A wide range covering "now" matches the fact.
   const hit = eraseV18(store, {
     kind: 'time-range',
-    from: '2026-01-01T00:00:00.000Z',
-    to: '2027-01-01T00:00:00.000Z',
+    from: new Date(createdAt - 60_000).toISOString(),
+    to: new Date(createdAt + 60_000).toISOString(),
     requestedBy: 'u1',
     mode: 'hard',
   });

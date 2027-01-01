@@ -225,9 +225,10 @@ test('v18 bitemporal: diffKnownAtV18 finds facts learned between R1 and R2', () 
 test('v18 bitemporal: toBiTemporalViewV18 + explainBiTemporalViewV18', () => {
   const store = freshStore();
   const fact = seedFact(store, 'An', 'lives_in', 'Hà Nội', { validFrom: '2025-01-01T00:00:00.000Z' });
+  const recordedAt = Date.now() + 60_000;
   const view = toBiTemporalViewV18(
     { fact, subjectName: 'An', currentAtRecordTime: true },
-    Date.parse('2027-01-01T00:00:00.000Z'),
+    recordedAt,
   );
   assert.equal(view.learnedAt, fact.createdAt);
   assert.equal(view.knownAtRecordTime, true);

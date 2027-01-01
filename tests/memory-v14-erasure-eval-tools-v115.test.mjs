@@ -333,7 +333,7 @@ test('v14 tools bound: extract -> fused search -> state-at -> quarantine -> eras
   // State-at: Lan song o Da Nang (fact ghi luc chay test, validFrom
   // = gio wall-clock -> hoi o 2027 moi nam trong cua so).
   const state = await runTool(tools, 'memory_v14_state_at', {
-    at: '2027-01-01T00:00:00.000Z', subject: 'Lan', predicate: 'lives_in', includeTimeline: true,
+    at: new Date(Date.now() + 60_000).toISOString(), subject: 'Lan', predicate: 'lives_in', includeTimeline: true,
   });
   assert.equal(state.totalValid, 1);
   assert.match(state.timeline, /Đà Nẵng/);

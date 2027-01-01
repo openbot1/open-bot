@@ -109,7 +109,7 @@ test('v28 time-travel: blockTimeline + factTimeline ke ro lich su', async () => 
     assert.equal(timeline[1].version, 1);
     assert.match(timeline[1].content, /chapter 1/);
 
-    const old = store.facts.addFact({ subject: 'user', predicate: 'lives-in', object: 'Hanoi', botId: 'bot-a' });
+    const old = store.facts.addFact({ subject: 'user', predicate: 'lives-in', object: 'Hanoi', botId: 'bot-a', validFrom: '2026-01-01T00:00:00.000Z' });
     store.facts.supersedeFact(
       old.value.id,
       { subject: 'user', predicate: 'lives-in', object: 'Saigon', source: 'user', botId: 'bot-a' },
