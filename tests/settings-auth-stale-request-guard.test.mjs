@@ -66,7 +66,7 @@ test('reverse-order overlapping reloads keep profile, identities, providers and 
   h.calls[0].resolve({ userId: 'old', displayName: 'Old', createdAt: 1 });
   await Promise.resolve();
   const newer = h.begin();
-  h.calls[1].resolve({ userId: 'new', displayName: 'New', createdAt: 2 });
+  h.calls[2].resolve({ userId: 'new', displayName: 'New', createdAt: 2 });
   await Promise.resolve();
   h.calls[1].resolve([{ providerId: 'old-provider', identity: { id: 'old-id' } }]);
   await older;
