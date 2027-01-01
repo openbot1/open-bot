@@ -121,7 +121,6 @@ test('audit: no hard-coded Vietnamese in the edited renderer files', () => {
 
 test('audit (1): update-status load has the full first-load pattern', () => {
   const src = read(path.join(components, 'SettingsView.tsx'));
-  const authLoader = read(path.join(components, 'settingsAuthLoad.ts'));
   assert.match(src, /const \[updateStatusLoading, setUpdateStatusLoading\] = useState\(true\)/, 'first-load flag, true initially');
   assert.match(src, /const updateStatusLoadedOnce = useRef\(false\)/, 'LoadedOnce ref');
   assert.match(src, /const showLoading = !updateStatusLoadedOnce\.current;/, 'showLoading guards the flag');
@@ -235,6 +234,7 @@ test('audit (4): Automations load announcements use a persistent live region', (
 
 test('audit: the already-covered Settings loaders still follow the pattern', () => {
   const src = read(path.join(components, 'SettingsView.tsx'));
+  const authLoader = read(path.join(components, 'settingsAuthLoad.ts'));
   // Every named Settings loader except the two covered separately
   // (loadSettings top-level, loadOnePasswordStatus) must have a
   // first-load flag + LoadedOnce ref + finally.
