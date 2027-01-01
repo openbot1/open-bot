@@ -276,6 +276,13 @@ test.after(async () => {
 });
 
 test('renderer: ComputersView polls computers:list every 5s while open; queue + pause reason shown', { skip: !hasDisplay }, async () => {
+  // The live-poll contract applies to a visible screen. Electron/Xvfb may
+  // start with its window backgrounded, so model the foreground tab
+  // explicitly instead of depending on runner window focus.
+  assert.equal(await evalJs(`(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    return document.hidden;
+  })()`), false, 'polling test explicitly models a visible document');
   assert.equal(await evalJs(`window.__mountComputersView()`), true, 'mounting ComputersView');
   await waitFor(bodyHas('Bot One'), 10_000, 'box computer row to show');
   await waitFor(bodyHas('Hàng đợi'), 10_000, 'queue section to show');
