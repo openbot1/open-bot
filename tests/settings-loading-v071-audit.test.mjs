@@ -245,9 +245,12 @@ test('audit: the already-covered Settings loaders still follow the pattern', () 
       src.includes(`const ${name}LoadedOnce = useRef(false)`),
       `SettingsView must keep the ${name}LoadedOnce ref`,
     );
+    const clearLoading = name === 'auth'
+      ? 'if (isCurrent() && showLoading) setAuthLoading(false)'
+      : `if (showLoading) set${name[0].toUpperCase()}${name.slice(1)}Loading(false)`;
     assert.ok(
-      src.includes(`if (showLoading) set${name[0].toUpperCase()}${name.slice(1)}Loading(false)`),
-      `SettingsView must clear the ${name} flag in finally`,
+      src.includes(clearLoading),
+      `SettingsView must clear the ${name} flag in finally without allowing stale auth requests to commit`,
     );
   }
 });
