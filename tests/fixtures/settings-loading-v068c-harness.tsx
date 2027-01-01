@@ -495,24 +495,47 @@ function mountSettingsTopError(): boolean {
   return renderIntoRoot(<SettingsView onBack={() => {}} />);
 }
 
-// --- SkillsView: listSkills controlled per scenario ---
+// --- SkillsView: listSkills and readSkill controlled per scenario ---
+
+type PendingSkillReadResolver = (result: { content: string }) => void;
+const pendingSkillReads = new Map<string, PendingSkillReadResolver>();
+let skillReadRequests: string[] = [];
+
+function resolvePendingSkillRead(name: string, content: string): boolean {
+  const resolve = pendingSkillReads.get(name);
+  if (!resolve) return false;
+  pendingSkillReads.delete(name);
+  resolve({ content });
+  return true;
+}
 
 function mountSkills(scenario: string): boolean {
+  pendingSkillReads.clear();
+  skillReadRequests = [];
+  const raceMode = scenario === 'skills-read-race';
   const listSkills = () => {
     if (scenario === 'skills-loading') return neverSettles();
     // SkillsView shows the thrown message verbatim, so the mock
     // rejects with a distinct message the test can look for.
     if (scenario === 'skills-error') return Promise.reject(new Error('skills list failed'));
     if (scenario === 'skills-empty') return Promise.resolve([]);
-    return Promise.resolve([
-      { name: 'notes', description: 'A sample skill.', version: '1', whenToUse: '', tools: [], source: 'builtin', pluginId: null, enabled: true },
-    ]);
+    const sample = { description: 'A sample skill.', version: '1', whenToUse: '', tools: [], source: 'builtin', pluginId: null, enabled: true };
+    return Promise.resolve(raceMode
+      ? [{ ...sample, name: 'notes' }, { ...sample, name: 'research' }]
+      : [{ ...sample, name: 'notes' }]);
+  };
+  const readSkill = (name: string) => {
+    skillReadRequests.push(name);
+    if (!raceMode) return Promise.resolve({ content: 'sample content' });
+    return new Promise<{ content: string }>((resolve) => {
+      pendingSkillReads.set(name, resolve);
+    });
   };
   const api: Record<string, unknown> = {
     listSkills,
     toggleSkill: () => Promise.resolve(undefined),
     reloadSkills: () => Promise.resolve({ errors: [] }),
-    readSkill: () => Promise.resolve({ content: 'sample content' }),
+    readSkill,
     installSkill: () => Promise.resolve({ name: 'notes' }),
   };
   (window as unknown as { openBot: unknown }).openBot = api;
@@ -529,5 +552,7 @@ function unmount(): void {
 (window as unknown as Record<string, unknown>).__mountSettingsTab = mountTab;
 (window as unknown as Record<string, unknown>).__mountSettingsTopError = mountSettingsTopError;
 (window as unknown as Record<string, unknown>).__mountSkills = mountSkills;
+(window as unknown as Record<string, unknown>).__resolveSkillRead = resolvePendingSkillRead;
+(window as unknown as Record<string, unknown>).__skillReadRequests = () => [...skillReadRequests];
 (window as unknown as Record<string, unknown>).__reloadCalls = () => [...calls];
 (window as unknown as Record<string, unknown>).__unmountSettings = unmount;
