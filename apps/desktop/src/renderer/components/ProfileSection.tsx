@@ -98,8 +98,24 @@ export default function ProfileSection() {
       <p className="hint">{t('profile.intro')}</p>
       <p className="hint">{t('profile.localOnly')}</p>
       {loading && <p className="hint" data-testid="profile-loading">{t('profile.loading')}</p>}
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" data-testid="profile-error">{error}</p>}
       {saved && <p className="hint" data-testid="profile-saved">{t('profile.saved')}</p>}
+      <span
+        className="profile-live-region"
+        role="alert"
+        aria-live="assertive"
+        aria-atomic="true"
+        data-testid="profile-error-live"
+        style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+      >{error}</span>
+      <span
+        className="profile-live-region"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        data-testid="profile-saved-live"
+        style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }}
+      >{saved ? t('profile.saved') : ''}</span>
       {!loading && (
         <>
           <label>

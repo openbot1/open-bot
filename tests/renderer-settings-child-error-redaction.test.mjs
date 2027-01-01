@@ -34,6 +34,17 @@ test('Media keys, risk settings and profile exception messages use display redac
   assert.equal((sources[1].match(/redactErrorMessage\(err, t\('settings\.risk\.loadError'\)\)/g) ?? []).length, 4);
   assert.ok(sources[2].includes("redactErrorMessage(e, t('profile.loadError'))"));
   assert.ok(sources[2].includes("redactErrorMessage(e, t('profile.saveError'))"));
+  assert.ok(sources[2].includes('className="profile-live-region"'));
+  assert.ok(sources[2].includes('role="alert"'));
+  assert.ok(sources[2].includes('aria-live="assertive"'));
+  assert.ok(sources[2].includes('data-testid="profile-error-live"'));
+  assert.ok(sources[2].includes('{error}'));
+  assert.ok(sources[2].includes('role="status"'));
+  assert.ok(sources[2].includes('aria-live="polite"'));
+  assert.ok(sources[2].includes('data-testid="profile-saved-live"'));
+  assert.ok(sources[2].includes("{saved ? t('profile.saved') : ''}"));
+  assert.doesNotMatch(sources[2], /\{error && <p[^>]*role="alert"/);
+  assert.doesNotMatch(sources[2], /\{saved && <p[^>]*role="status"/);
   for (const source of sources) {
     assert.ok(source.includes("from './settingsChildErrorRedaction'"));
     assert.doesNotMatch(source, /e instanceof Error \? e\.message/);
