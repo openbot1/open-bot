@@ -16,7 +16,7 @@ test('DoctorPanel keeps one persistent polite status region for run and result t
 
 test('DoctorPanel exposes failures as a single atomic alert and handles a missing IPC method', () => {
   assert.match(source, /typeof window\.openBot\.runDoctor !== 'function'[\s\S]*?setError\(t\('doctor\.error'\)\)/);
-  assert.match(source, /data-testid="doctor-error"[^>]*role="alert" aria-atomic="true"/);
+  assert.match(source, /role="alert" aria-atomic="true" data-testid="doctor-error"/);
   assert.doesNotMatch(source, /<p className="error">\{error\}<\/p>/);
 });
 
