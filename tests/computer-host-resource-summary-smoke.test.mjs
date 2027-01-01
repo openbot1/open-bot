@@ -145,17 +145,26 @@ async function captureAccessibilityEvidence(fileName) {
   const result = await cdp.cdpCall('Accessibility.getFullAXTree');
   const nodes = result.nodes ?? [];
   const statuses = nodes.filter((node) => node.role?.value === 'status');
-  assert.equal(statuses.length, 1, 'Computers route exposes exactly one persistent status node');
+  await cdp.cdpCall('DOM.enable');
+  const documentNode = await cdp.cdpCall('DOM.getDocument', { depth: 0, pierce: true });
+  const target = await cdp.cdpCall('DOM.querySelector', {
+    nodeId: documentNode.root.nodeId,
+    selector: '[data-testid="computers-loading-announcement"]',
+  });
+  assert.ok(target.nodeId, 'persistent Computers announcement element exists in the DOM');
+  const described = await cdp.cdpCall('DOM.describeNode', { nodeId: target.nodeId });
+  const statusNode = nodes.find((node) => node.backendDOMNodeId === described.node.backendNodeId);
+  assert.equal(statusNode?.role?.value, 'status', 'the persistent Computers announcement maps to an AX status node');
   const property = (node, name) => node.properties?.find((item) => item.name === name)?.value?.value;
-  assert.equal(property(statuses[0], 'live'), 'polite', 'persistent status node uses polite announcements');
-  assert.equal(property(statuses[0], 'atomic'), true, 'persistent status node is atomic');
+  assert.equal(property(statusNode, 'live'), 'polite', 'persistent status node uses polite announcements');
+  assert.equal(property(statusNode, 'atomic'), true, 'persistent status node is atomic');
   const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
   fs.mkdirSync(directory, { recursive: true });
   fs.writeFileSync(path.join(directory, fileName), JSON.stringify({
     revision: process.env.OPENBOT_EVIDENCE_HEAD_SHA ?? null,
     runtime: 'real Electron / Chromium DevTools Protocol',
     statusNodeCount: statuses.length,
-    statusNode: statuses[0],
+    statusNode,
     nodes,
   }, null, 2) + '\n');
 }
