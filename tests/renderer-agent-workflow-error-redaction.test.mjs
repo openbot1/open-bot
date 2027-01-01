@@ -41,18 +41,18 @@ const checkpoints = readComponent('CheckpointPanel.tsx');
 test('BotForm and ToolsView use canonical agent-workflow redaction while CheckpointPanel uses tool-event redaction', () => {
   assert.ok(botForm.includes("import { redactAgentWorkflowError } from './agentWorkflowErrorRedaction';"));
   assert.equal(
-    (botForm.match(/setError\\(redactAgentWorkflowError\\(e, t\\('botForm\\.saveError'\\)\\)\\);/g) ?? []).length,
+    (botForm.match(/setError\(redactAgentWorkflowError\(e, t\('botForm\.saveError'\)\)\);/g) ?? []).length,
     1,
   );
   assert.ok(tools.includes("import { redactAgentWorkflowError } from './agentWorkflowErrorRedaction';"));
-  assert.equal((tools.match(/setError\\(redactAgentWorkflowError\\(e, t\\('/g) ?? []).length, 2);
-  assert.equal((tools.match(/setSkillsError\\(redactAgentWorkflowError\\(e, t\\('/g) ?? []).length, 2);
+  assert.equal((tools.match(/setError\(redactAgentWorkflowError\(e, t\('/g) ?? []).length, 2);
+  assert.equal((tools.match(/setSkillsError\(redactAgentWorkflowError\(e, t\('/g) ?? []).length, 2);
 
   assert.ok(checkpoints.includes("import { redactToolEventValue } from './toolEventRedaction';"));
-  assert.equal((checkpoints.match(/setError\\(String\\(redactToolEventValue\\(/g) ?? []).length, 2);
-  assert.doesNotMatch(checkpoints, /setError\\(e instanceof Error\\s*\\?\\s*e\\.message/);
+  assert.equal((checkpoints.match(/setError\(String\(redactToolEventValue\(/g) ?? []).length, 2);
+  assert.doesNotMatch(checkpoints, /setError\(e instanceof Error\s*\?\s*e\.message/);
   for (const [name, source] of [['BotForm', botForm], ['ToolsView', tools], ['CheckpointPanel', checkpoints]]) {
-    assert.doesNotMatch(source, /window\\.openBot\\.[^\\n]*redact(?:AgentWorkflowError|ToolEventValue)/, name + ' must keep host inputs unchanged');
+    assert.doesNotMatch(source, /window\.openBot\.[^\n]*redact(?:AgentWorkflowError|ToolEventValue)/, name + ' must keep host inputs unchanged');
   }
 });
 
@@ -98,7 +98,7 @@ test('CheckpointPanel redacts credential-shaped errors but preserves ordinary di
     'Replay failed api_key=INLINE_CHECKPOINT_KEY',
     'https://user:INLINE_CHECKPOINT_PASSWORD@checkpoint.example/replay',
     'AWS credential AKIAABCDEFGHIJKLMNOP',
-    'private key: -----BEGIN PRIVATE KEY-----\\nINLINE_CHECKPOINT_PRIVATE_KEY\\n-----END PRIVATE KEY-----',
+    'private key: -----BEGIN PRIVATE KEY-----\nINLINE_CHECKPOINT_PRIVATE_KEY\n-----END PRIVATE KEY-----',
   ];
   for (const secret of secrets) {
     assert.equal(redactToolEventValue(secret), REDACTED_TOOL_EVENT_VALUE, secret);

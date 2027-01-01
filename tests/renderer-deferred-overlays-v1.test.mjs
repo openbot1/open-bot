@@ -90,7 +90,7 @@ test('lazy ModelPicker retries initial focus after Suspense mount and reads its 
 });
 
 test('Task Panel keeps one persistent polite status node for loading and settled-empty announcements', () => {
-  const liveStart = taskPanel.indexOf('<span\\n          className="task-panel__live-status"');
+  const liveStart = taskPanel.indexOf('<span\n          className="task-panel__live-status"');
   const liveEnd = taskPanel.indexOf('</span>', liveStart);
   const emptyStart = taskPanel.indexOf('{!loading && tasks.length === 0 && (');
   assert.ok(liveStart >= 0 && liveEnd > liveStart && emptyStart > liveEnd, 'the live region is permanently mounted outside the conditional empty state');
@@ -98,14 +98,14 @@ test('Task Panel keeps one persistent polite status node for loading and settled
   assert.match(liveRegion, /role="status"/);
   assert.match(liveRegion, /aria-live="polite"/);
   assert.match(liveRegion, /aria-atomic="true"/);
-  assert.match(liveRegion, /t\\('task\\.loading'\\)/);
-  assert.match(liveRegion, /t\\('task\\.emptyLine1'\\)/);
-  assert.match(liveRegion, /t\\('task\\.emptyLine2'\\)/);
+  assert.match(liveRegion, /t\('task\.loading'\)/);
+  assert.match(liveRegion, /t\('task\.emptyLine1'\)/);
+  assert.match(liveRegion, /t\('task\.emptyLine2'\)/);
   assert.equal((taskPanel.match(/role="status"/g) ?? []).length, 1, 'the panel exposes one persistent status region');
-  assert.match(taskPanel, /<ul className="task-list" aria-busy=\\{loading\\}>/);
+  assert.match(taskPanel, /<ul className="task-list" aria-busy=\{loading\}>/);
   assert.match(
     taskPanel,
-    /<button className="btn secondary" onClick=\\{onRefresh\\} disabled=\\{loading\\}>\\s*\\{t\\('task\\.refresh'\\)\\}/,
+    /<button className="btn secondary" onClick=\{onRefresh\} disabled=\{loading\}>\s*\{t\('task\.refresh'\)\}/,
     'refresh stays disabled during loading with a stable name',
   );
 });
@@ -116,8 +116,8 @@ test('Task Panel reveals the visible empty message only after loading settles', 
   assert.ok(emptyStart >= 0 && emptyEnd > emptyStart, 'the visible empty message is conditionally mounted after loading');
   const emptyState = taskPanel.slice(emptyStart, emptyEnd);
   assert.match(emptyState, /className="empty"/);
-  assert.match(emptyState, /t\\('task\\.emptyLine1'\\)/);
-  assert.match(emptyState, /t\\('task\\.emptyLine2'\\)/);
+  assert.match(emptyState, /t\('task\.emptyLine1'\)/);
+  assert.match(emptyState, /t\('task\.emptyLine2'\)/);
   assert.doesNotMatch(emptyState, /role=|aria-live=/, 'the permanent live region, not the conditional paragraph, owns announcements');
 });
 
