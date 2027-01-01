@@ -1,0 +1,93 @@
+name: Task Panel loading and empty-state accessibility evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/TaskPanel.tsx"
+      - "apps/desktop/src/renderer/components/TaskPanel.css"
+      - "tests/task-panel-loading-empty-a11y-v1.test.mjs"
+      - "tests/fixtures/task-panel-loading-empty-harness.tsx"
+      - "tests/task-panel-loading-empty-visual-smoke.test.mjs"
+      - ".github/workflows/ui-task-panel-loading-a11y-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: task-panel-loading-a11y-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    name: real Electron Task Panel loading/empty desktop, phone and AX evidence
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_HEAD"
+          echo "Verified Task Panel evidence head: $actual"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify versions and build workspaces
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm run version:check
+          npm run build
+      - name: Capture Task Panel real-Electron loading and empty states
+        env:
+          TASK_PANEL_EVIDENCE: "1"
+          TASK_PANEL_EVIDENCE_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/task-panel-loading-empty-visual-smoke.test.mjs
+      - name: Verify desktop/phone screenshots and AX evidence
+        if: always()
+        env:
+          TASK_PANEL_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          for file in \
+            task-panel-loading-desktop-1440x900.png \
+            task-panel-loading-mobile-390x844.png \
+            task-panel-empty-desktop-1440x900.png \
+            task-panel-empty-mobile-390x844.png \
+            task-panel-ax-tree.json \
+            task-panel-evidence.json
+          do
+            test -s "artifacts/ui-acceptance/task-panel/$file" || { echo "::error::Missing Task Panel evidence: $file"; exit 1; }
+          done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/task-panel/task-panel-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.TASK_PANEL_EXPECTED_HEAD) throw new Error('Task Panel evidence does not match PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Evidence is not from real Electron');
+          if (evidence.liveRegionNodeStable !== true) throw new Error('The live-region DOM node was replaced during loading');
+          if (evidence.horizontalOverflow.loading.desktop || evidence.horizontalOverflow.loading.phone || evidence.horizontalOverflow.empty.desktop || evidence.horizontalOverflow.empty.phone) throw new Error('Task Panel has horizontal overflow');
+          console.log('Verified Task Panel evidence revision:', evidence.headSha);
+          NODE
+      - name: Upload Task Panel desktop/phone and accessibility evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: task-panel-loading-empty-accessibility-evidence
+          path: artifacts/ui-acceptance/task-panel/*
+          if-no-files-found: error
+          retention-days: 14
