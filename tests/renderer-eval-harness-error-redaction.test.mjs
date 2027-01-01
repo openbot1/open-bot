@@ -26,8 +26,16 @@ test('all four Eval Harness load/create/run failures use canonical display-only 
   assert.doesNotMatch(source, /window\.openBot\.[^\n]*redactEvalHarnessErrorMessage/);
 });
 
-test('Eval Harness errors are announced as atomic assertive alerts', () => {
-  assert.match(source, /className="error" style=\{\{ color: '#c00' \}\} role="alert" aria-live="assertive" aria-atomic="true">\{error\}<\/p>/);
+test('Eval Harness errors use a persistent atomic assertive alert region', () => {
+  const alertStart = source.indexOf('<p className="error" style={{ color: \'#c00\' }} role="alert" aria-live="assertive" aria-atomic="true">');
+  const alertEnd = source.indexOf('</p>', alertStart);
+  assert.ok(alertStart >= 0 && alertEnd > alertStart, 'assertive alert node is mounted in the rendered component');
+  const alertRegion = source.slice(alertStart, alertEnd);
+  assert.match(alertRegion, /role="alert"/);
+  assert.match(alertRegion, /aria-live="assertive"/);
+  assert.match(alertRegion, /aria-atomic="true"/);
+  assert.match(alertRegion, /\{error \?\? ''\}/, 'the mounted region remains empty when there is no error and receives error text when present');
+  assert.equal((source.match(/role="alert"/g) ?? []).length, 1, 'errors use one assertive live region');
 });
 
 test('evaluation errors redact provider credentials while ordinary diagnostics remain readable', () => {
