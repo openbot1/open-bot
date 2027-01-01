@@ -223,6 +223,11 @@ test('renderer: "Send test" shows the sent notice when main reports shown', { sk
   await waitFor(`!!document.querySelector('[data-testid="notifications-test"]')`, 10_000, 'test button to appear');
   assert.equal(await evalJs(clickTestId('notifications-test')), true, 'clicking Send test');
   await waitFor(bodyHas('Đã gửi thông báo thử.'), 10_000, 'sent notice to appear');
+  assert.equal(
+    await evalJs(`(() => { const status = document.querySelector('[data-testid="notifications-status"]'); return status?.getAttribute('role') === 'status' && status?.getAttribute('aria-live') === 'polite' && status.textContent.includes('Đã gửi thông báo thử.'); })()`),
+    true,
+    'sent notice is announced through the persistent polite status region',
+  );
 });
 
 test('renderer: "Send test" names the reason when main reports not shown', { skip: !hasDisplay }, async () => {
@@ -231,6 +236,11 @@ test('renderer: "Send test" names the reason when main reports not shown', { ski
   assert.equal(await evalJs(clickTestId('notifications-test')), true, 'clicking Send test');
   await waitFor(bodyHas('Thông báo thử không hiện (unsupported).'), 10_000, 'not-shown notice to appear');
   assert.equal(await evalJs(bodyHas('Đã gửi thông báo thử.')), false, 'no fake sent notice');
+  assert.equal(
+    await evalJs(`(() => { const status = document.querySelector('[data-testid="notifications-status"]'); return status?.getAttribute('role') === 'status' && status?.getAttribute('aria-live') === 'polite' && status.textContent.includes('unsupported'); })()`),
+    true,
+    'not-shown reason is announced through the same polite status region',
+  );
 });
 
 test('renderer: load failure shows the load error and does not crash', { skip: !hasDisplay }, async () => {

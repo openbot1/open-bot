@@ -2,6 +2,18 @@ import { useEffect, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactErrorMessage } from './settingsChildErrorRedaction';
 
+const EMPTY_LIVE_REGION_STYLE = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+} as const;
+
 /**
  * NotificationsSection (v0.87c) — OS notification preferences, rendered
  * as one section of the General settings tab.
@@ -113,7 +125,15 @@ export default function NotificationsSection() {
       <p className="hint">{t('settings.notificationsHeadlessNote')}</p>
       {loading && <p data-testid="notifications-loading">{t('settings.notificationsLoading')}</p>}
       {error && <p className="error" role="alert" aria-live="assertive" aria-atomic="true">{error}</p>}
-      {notice && <p>{notice}</p>}
+      <p
+        data-testid="notifications-status"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={notice ? undefined : EMPTY_LIVE_REGION_STYLE}
+      >
+        {notice}
+      </p>
       {!loading && settings && (
         <>
           {toggles.map(({ key, labelKey, testId }) => (
