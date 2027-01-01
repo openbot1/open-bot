@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -27,7 +27,7 @@ interface DoctorReportView {
   durationMs: number;
 }
 
-const LIVE_REGION_STYLE: React.CSSProperties = {
+const LIVE_REGION_STYLE: CSSProperties = {
   position: 'absolute',
   width: 1,
   height: 1,
