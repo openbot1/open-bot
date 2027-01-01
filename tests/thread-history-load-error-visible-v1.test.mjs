@@ -6,7 +6,7 @@ const app = readFileSync(new URL('../apps/desktop/src/renderer/App.tsx', import.
 
 test('thread history failures are surfaced only for the current bot and latest request', () => {
   const start = app.indexOf('const loadHistory = useCallback(async (botId: string, threadId?: string) => {');
-  const end = app.indexOf('\n  /** v0.59 (UI-5): load the bot\'s threads', start);
+  const end = app.indexOf('\n  /**\n   * v0.59 (UI-5): load the bot\'s threads', start);
   assert.ok(start >= 0 && end > start, 'loadHistory callback is present');
   const handler = app.slice(start, end);
   assert.match(handler, /historyLoadSeq\.current !== seq \|\| selectedBotIdRef\.current !== botId\) return;/);
