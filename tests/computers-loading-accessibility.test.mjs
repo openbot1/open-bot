@@ -6,6 +6,10 @@ const source = readFileSync(
   new URL('../apps/desktop/src/renderer/components/ComputersView.tsx', import.meta.url),
   'utf8',
 );
+const styles = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/ComputersView.css', import.meta.url),
+  'utf8',
+);
 
 test('Computers loading announcement remains mounted and updates after loading state changes', () => {
   assert.match(
