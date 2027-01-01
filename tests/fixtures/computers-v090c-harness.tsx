@@ -215,6 +215,11 @@ function installMock(): void {
 }
 
 function mountComputersView(): boolean {
+  // Electron may start this harness window hidden in CI. The production view
+  // intentionally pauses polling while document.hidden; model the visible
+  // screen this polling acceptance test is intended to exercise.
+  Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
   installMock();
   queueState = {
     queue: [
