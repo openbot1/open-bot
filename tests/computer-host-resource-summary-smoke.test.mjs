@@ -153,6 +153,8 @@ async function captureAccessibilityEvidence(fileName) {
   });
   assert.ok(target.nodeId, 'persistent Computers announcement element exists in the DOM');
   const described = await cdp.cdpCall('DOM.describeNode', { nodeId: target.nodeId });
+  const announcementText = await evalJs('document.querySelector("[data-testid=\\\"computers-loading-announcement\\\"]")?.textContent.trim() ?? ""');
+  assert.ok(announcementText.length > 0, 'Computers live region contains a non-empty loading announcement during the host probe');
   const statusNode = nodes.find((node) => node.backendDOMNodeId === described.node.backendNodeId);
   assert.equal(statusNode?.role?.value, 'status', 'the persistent Computers announcement maps to an AX status node');
   const property = (node, name) => node.properties?.find((item) => item.name === name)?.value?.value;
@@ -164,6 +166,7 @@ async function captureAccessibilityEvidence(fileName) {
     revision: process.env.OPENBOT_EVIDENCE_HEAD_SHA ?? null,
     runtime: 'real Electron / Chromium DevTools Protocol',
     statusNodeCount: statuses.length,
+    announcementText,
     statusNode,
     nodes,
   }, null, 2) + '\n');
