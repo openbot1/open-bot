@@ -165,6 +165,7 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
     listRequestRef.current += 1;
     viewRequestRef.current += 1;
     setViewing(null);
+    setSummaries([]);
     setViewLoading(false);
     setConfirmDeleteId('');
     setNotice('');
