@@ -253,3 +253,32 @@ test('scope: files of other milestones are untouched by this change', () => {
     assert.ok(!catalog.includes(marker), `apps/catalog.ts must not contain ${marker}`);
   }
 });
+
+test('hook: async reads commit only while mounted and still owning the latest request', () => {
+  for (const ref of [
+    'mountedRef',
+    'appsRequestRef',
+    'composioRequestRef',
+    'composioPollRequestRef',
+    'composioConnectionRequestRef',
+  ]) {
+    assert.ok(HOOK.includes(ref), `hook must track ${ref}`);
+  }
+  for (const [name, marker] of [
+    ['apps list', 'const isCurrent = () => mountedRef.current && appsRequestRef.current === requestId'],
+    ['Composio state', 'const isCurrent = () => mountedRef.current && composioRequestRef.current === requestId'],
+    ['Composio poll status', 'const isCurrent = () => mountedRef.current && composioPollRequestRef.current === requestId'],
+    ['Composio connection status', 'const isCurrent = () => mountedRef.current && composioConnectionRequestRef.current === requestId'],
+  ]) {
+    assert.ok(HOOK.includes(marker), `${name} must bind commits to the current mounted request`);
+  }
+  assert.ok(HOOK.includes('mountedRef.current = false;'), 'unmount must invalidate async ownership');
+  assert.ok(HOOK.includes('appsRequestRef.current += 1;'), 'unmount must invalidate Apps requests');
+  assert.ok(HOOK.includes('composioRequestRef.current += 1;'), 'unmount must invalidate Composio state requests');
+  assert.ok(HOOK.includes('composioPollRequestRef.current += 1;'), 'unmount must invalidate Composio poll requests');
+  assert.ok(HOOK.includes('composioConnectionRequestRef.current += 1;'), 'unmount/account changes must invalidate connection checks');
+  assert.ok(HOOK.includes('if (isCurrent() && showLoading) setAppsLoading(false);'), 'stale Apps finally cannot clear current loading');
+  assert.ok(HOOK.includes('if (isCurrent() && showLoading) setComposioLoading(false);'), 'stale Composio finally cannot clear current loading');
+  assert.ok(HOOK.includes('if (isCurrent() && showLoading) setComposioPollLoading(false);'), 'stale poll finally cannot clear current loading');
+  assert.ok(HOOK.includes('if (isCurrent()) setComposioConnectionChecking(false);'), 'stale connection checks cannot clear current checking state');
+});
