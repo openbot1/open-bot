@@ -1,0 +1,102 @@
+name: Eval Harness recorded-run desktop and phone evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/EvalHarnessView.tsx"
+      - "apps/desktop/src/renderer/components/EvalHarnessView.css"
+      - "apps/desktop/src/renderer/i18n/locales/*.json"
+      - "tests/eval-harness-professional-renderer.test.mjs"
+      - "tests/fixtures/eval-harness-professional-renderer-harness.tsx"
+      - ".github/workflows/ui-eval-harness-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-harness-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-harness:
+    name: inspect recorded Eval Harness in Electron at desktop and phone sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact PR head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup exact Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify toolchain and build desktop
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm run version:check
+          npm run build
+      - name: Exercise Eval Harness and capture real Electron screenshots
+        run: xvfb-run -a node --test tests/eval-harness-professional-renderer.test.mjs
+      - name: Bind screenshot manifest to exact PR head
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          manifest="artifacts/ui-acceptance/eval-harness/eval-harness-evidence.json"
+          test -s "artifacts/ui-acceptance/eval-harness/eval-harness-suite-desktop-1280x900.png"
+          test -s "artifacts/ui-acceptance/eval-harness/eval-harness-suite-phone-390x844.png"
+          test -s "artifacts/ui-acceptance/eval-harness/eval-harness-report-desktop-1280x900.png"
+          test -s "artifacts/ui-acceptance/eval-harness/eval-harness-report-phone-390x844.png"
+          node - "$manifest" "$EXPECTED_HEAD" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const [manifestPath, revision] = process.argv.slice(2);
+          const directory = path.dirname(manifestPath);
+          const screenshots = [
+            { file: 'eval-harness-suite-desktop-1280x900.png', viewport: '1280x900', surface: 'Suite setup' },
+            { file: 'eval-harness-suite-phone-390x844.png', viewport: '390x844', surface: 'Suite setup' },
+            { file: 'eval-harness-report-desktop-1280x900.png', viewport: '1280x900', surface: 'Recorded run report' },
+            { file: 'eval-harness-report-phone-390x844.png', viewport: '390x844', surface: 'Recorded run report' },
+          ];
+          for (const item of screenshots) {
+            const stat = fs.statSync(path.join(directory, item.file));
+            if (!stat.isFile() || stat.size === 0) throw new Error('Missing screenshot: ' + item.file);
+            item.bytes = stat.size;
+          }
+          const manifest = {
+            revision,
+            runtime: 'Electron / Chromium DevTools Protocol',
+            screenshots,
+          };
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + String.fromCharCode(10));
+          const readBack = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (readBack.revision !== revision) throw new Error('Evidence is not bound to the exact PR head');
+          console.log('Eval Harness evidence revision:', readBack.revision);
+          NODE
+      - name: Upload exact-head Eval Harness evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-harness-visual-evidence
+          path: artifacts/ui-acceptance/eval-harness/
+          if-no-files-found: error
+          retention-days: 14
