@@ -407,3 +407,19 @@ test('renderer: stale bot-list and canvas-detail responses cannot replace the se
   assert.equal(await evalJsStrict(bodyHas('Current Bot A Canvas')), true, 'newer Bot A result remains visible');
   assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'older Bot A result cannot overwrite the current list');
 });
+
+
+test('renderer: pending canvas reads are ignored after unmount', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('race')`), true, 'mounting CanvasView race scenario');
+  await waitFor(`window.__canvasPendingLists.get('bot-a')?.length === 1`, 10_000, 'pending list request');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasList('bot-a', 0, [{ id: 'c-pending', title: 'Pending Canvas', version: 1, updatedAt: '2027-01-01T00:00:00.000Z', blockCount: 1 }]); true`), true, 'resolving list');
+  await waitFor(bodyHas('Pending Canvas'), 10_000, 'canvas list to appear');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c-pending')), true, 'opening pending canvas');
+  await waitFor(`window.__canvasPendingDocuments.length === 1`, 10_000, 'pending detail request');
+  assert.equal(await evalJsStrict(`window.__unmountCanvas(); true`), true, 'unmounting CanvasView');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasDocument(0, { id: 'c-pending', title: 'Unmounted Detail', blocks: [], version: 1, updatedAt: '2027-01-01T00:00:00.000Z', botId: 'bot-a' }); true`), true, 'resolving detail after unmount');
+  await sleep(300);
+  assert.equal(await evalJsStrict(`window.__mountCanvas('loaded')`), true, 'mounting a fresh CanvasView');
+  await waitFor(bodyHas('Ghi chú tuần'), 10_000, 'fresh view list to load');
+  assert.equal(await evalJsStrict(bodyHas('Unmounted Detail')), false, 'unmounted detail cannot leak into a later view');
+});
