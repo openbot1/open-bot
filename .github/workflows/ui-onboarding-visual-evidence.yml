@@ -1,0 +1,101 @@
+name: Onboarding first-run desktop and phone evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/App.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.tsx"
+      - "apps/desktop/src/renderer/components/OnboardingView.css"
+      - "tests/onboarding-professional-first-run.test.mjs"
+      - "tests/skills-view-v066b-smoke.test.mjs"
+      - ".github/workflows/ui-onboarding-visual-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onboarding-visual-evidence-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  onboarding:
+    name: inspect first-run onboarding in Electron at desktop, tablet and phone sizes
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify exact PR head
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup exact Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Verify toolchain and build desktop
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+          npm run version:check
+          npm run build
+      - name: Install Linux display/test dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Run onboarding contract and real-Electron smoke
+        run: xvfb-run -a node --test tests/onboarding-professional-first-run.test.mjs tests/skills-view-v066b-smoke.test.mjs
+      - name: Bind desktop/tablet/phone screenshots to exact PR head
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          manifest="artifacts/ui-acceptance/onboarding/onboarding-evidence.json"
+          node - "$manifest" "$EXPECTED_HEAD" <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          const [manifestPath, revision] = process.argv.slice(2);
+          const directory = path.dirname(manifestPath);
+          const screenshots = [
+            { file: 'onboarding-desktop-1280x900.png', viewport: '1280x900', surface: 'First-run onboarding' },
+            { file: 'onboarding-tablet-960x900.png', viewport: '960x900', surface: 'First-run onboarding' },
+            { file: 'onboarding-tablet-800x900.png', viewport: '800x900', surface: 'First-run onboarding' },
+            { file: 'onboarding-phone-390x844.png', viewport: '390x844', surface: 'First-run onboarding' },
+            { file: 'onboarding-phone-actions-390x844.png', viewport: '390x844', surface: 'First-run actions after vertical scroll' },
+          ];
+          for (const item of screenshots) {
+            const stat = fs.statSync(path.join(directory, item.file));
+            if (!stat.isFile() || stat.size === 0) throw new Error('Missing screenshot: ' + item.file);
+            item.bytes = stat.size;
+          }
+          const manifest = {
+            revision,
+            runtime: 'Electron / Chromium DevTools Protocol',
+            screenshots,
+          };
+          fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + String.fromCharCode(10));
+          const readBack = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          if (readBack.revision !== revision) throw new Error('Onboarding evidence is not bound to the exact PR head');
+          console.log('Onboarding evidence revision:', readBack.revision);
+          NODE
+      - name: Upload exact-head onboarding evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onboarding-visual-evidence
+          path: artifacts/ui-acceptance/onboarding/
+          if-no-files-found: error
+          retention-days: 14
