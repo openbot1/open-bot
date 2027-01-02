@@ -40,3 +40,9 @@ test('Memory v10 invalidates every outstanding request when unmounted or bot cha
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*actionGenerationRef\.current \+= 1;/);
   assert.match(source, /recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*actionGenerationRef\.current \+= 1;\s*searchingRef\.current = '';\s*setSearching\(''\);/);
 });
+
+test('Memory v10 loader follows the effective bot selection consistently', () => {
+  assert.ok(source.includes('void load(activeBot?.id ?? null);'));
+  assert.ok(source.includes('}, [activeBot?.id]);'));
+  assert.ok(source.includes('onClick={() => void load(activeBot?.id ?? null)}'));
+});
