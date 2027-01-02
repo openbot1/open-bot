@@ -149,6 +149,19 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     setArchivalTotal(0);
   }, [archivalQuery]);
 
+  useEffect(() => {
+    recallGenerationRef.current += 1;
+    setRecallSearching(false);
+    setRecallHits([]);
+  }, [recallQuery]);
+
+  useEffect(() => {
+    archivalGenerationRef.current += 1;
+    setArchivalSearching(false);
+    setArchivalHits([]);
+    setArchivalTotal(0);
+  }, [archivalQuery]);
+
   const refresh = () => {
     setNotice('');
     void load(activeBot?.id ?? null);
