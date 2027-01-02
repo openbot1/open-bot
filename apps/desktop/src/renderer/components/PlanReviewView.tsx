@@ -29,7 +29,7 @@
  * changes-requested) is dropped from the list, as is a session plan for
  * the same projectId.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 
 export interface PendingPlan {
@@ -94,15 +94,31 @@ function PlanCard({
   // v0.20: the review RPC can fail (plan already decided elsewhere,
   // bot gone) — show the error and KEEP the buttons so the user can retry.
   const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   // The "decided" notice only appears after the RPC succeeded; the
   // parent removes the plan from the list right after, so the notice is
   // mostly visible for stored plans while the list refreshes.
-  const decide = (fn: () => Promise<void>, noticeKey: 'plan.approvedNotice' | 'plan.rejectedNotice' | 'plan.changesNotice') => {
+  const decide = async (fn: () => Promise<void>, noticeKey: 'plan.approvedNotice' | 'plan.rejectedNotice' | 'plan.changesNotice') => {
+    if (!mountedRef.current || reviewing) return;
+    setReviewing(true);
     setReviewError(null);
-    void fn()
-      .then(() => setDecided(t(noticeKey)))
-      .catch(() => setReviewError(t('plan.reviewError')));
+    try {
+      await fn();
+      if (mountedRef.current) setDecided(t(noticeKey));
+    } catch {
+      if (mountedRef.current) setReviewError(t('plan.reviewError'));
+    } finally {
+      if (mountedRef.current) setReviewing(false);
+    }
   };
 
   return (
@@ -222,6 +238,7 @@ function PlanCard({
         <>
           <textarea
             value={note}
+            disabled={reviewing}
             onChange={(e) => setNote(e.target.value)}
             placeholder={t('plan.notePlaceholder')}
             rows={2}
@@ -236,22 +253,24 @@ function PlanCard({
             <button
               type="button"
               className="btn ok"
-              onClick={() => decide(() => onApprove(plan), 'plan.approvedNotice')}
+              disabled={reviewing}
+              onClick={() => void decide(() => onApprove(plan), 'plan.approvedNotice')}
             >
               {t('plan.approve')}
             </button>
             <button
               type="button"
               className="btn danger"
-              onClick={() => decide(() => onReject(plan), 'plan.rejectedNotice')}
+              disabled={reviewing}
+              onClick={() => void decide(() => onReject(plan), 'plan.rejectedNotice')}
             >
               {t('plan.reject')}
             </button>
             <button
               type="button"
               className="btn secondary"
-              disabled={note.trim().length === 0}
-              onClick={() => decide(() => onRequestChanges(plan, note.trim()), 'plan.changesNotice')}
+              disabled={reviewing || note.trim().length === 0}
+              onClick={() => void decide(() => onRequestChanges(plan, note.trim()), 'plan.changesNotice')}
             >
               {t('plan.requestChanges')}
             </button>
@@ -283,6 +302,14 @@ export default function PlanReviewView({
   // bot of the session plans, else every bot (no botId sent).
   const sessionBotId = plans.length > 0 ? plans[0].botId : '';
   const effectiveBotId = botId ?? (sessionBotId || undefined);
+  const effectiveBotIdRef = useRef(effectiveBotId);
+  const mountedRef = useRef(false);
+  effectiveBotIdRef.current = effectiveBotId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -355,16 +382,25 @@ export default function PlanReviewView({
   // its own state). The stored copy is only removed AFTER the review RPC
   // succeeds — on failure the plan stays so the user can retry.
   const handleApprove = async (plan: PendingPlan) => {
+    const targetBotId = effectiveBotIdRef.current;
     await onApprove(plan);
-    setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    if (mountedRef.current && effectiveBotIdRef.current === targetBotId) {
+      setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    }
   };
   const handleReject = async (plan: PendingPlan) => {
+    const targetBotId = effectiveBotIdRef.current;
     await onReject(plan);
-    setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    if (mountedRef.current && effectiveBotIdRef.current === targetBotId) {
+      setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    }
   };
   const handleRequestChanges = async (plan: PendingPlan, note: string) => {
+    const targetBotId = effectiveBotIdRef.current;
     await onRequestChanges(plan, note);
-    setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    if (mountedRef.current && effectiveBotIdRef.current === targetBotId) {
+      setStoredPlans((prev) => prev.filter((p) => p.projectId !== plan.projectId));
+    }
   };
 
   return (
