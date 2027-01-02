@@ -156,6 +156,31 @@ export default function TeamView({ bots, onBack }: Props) {
   // "overwrite all" (never overwrites silently).
   const [importPending, setImportPending] = useState<TeamImportPending | null>(null);
   const importOpenerRef = useRef<HTMLElement | null>(null);
+  const actionMountedRef = useRef(false);
+  const teamMutationInFlightRef = useRef(false);
+  const actionGenerationRef = useRef<Record<string, number>>({});
+  const beginAction = (key: string) => {
+    const requestId = (actionGenerationRef.current[key] ?? 0) + 1;
+    actionGenerationRef.current[key] = requestId;
+    return () => actionMountedRef.current && actionGenerationRef.current[key] === requestId;
+  };
+
+  useEffect(() => {
+    actionMountedRef.current = true;
+    return () => {
+      actionMountedRef.current = false;
+      teamMutationInFlightRef.current = false;
+      for (const key of Object.keys(actionGenerationRef.current)) {
+        actionGenerationRef.current[key] = (actionGenerationRef.current[key] ?? 0) + 1;
+      }
+    };
+  }, []);
+  const beginTeamMutation = (): boolean => {
+    if (!actionMountedRef.current || teamMutationInFlightRef.current) return false;
+    teamMutationInFlightRef.current = true;
+    return true;
+  };
+  const finishTeamMutation = () => { teamMutationInFlightRef.current = false; };
 
   const load = async () => {
     setLoading(true);
@@ -212,6 +237,7 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const addMember = async () => {
+    if (!beginTeamMutation()) return;
     const userId = newUserId.trim();
     const name = newName.trim();
     if (!USER_ID_RE.test(userId)) {
@@ -228,15 +254,17 @@ export default function TeamView({ bots, onBack }: Props) {
     setNotice('');
     try {
       const next = await window.openBot.addTeamMember({ userId, name, role: newRole });
+      if (!actionMountedRef.current) return;
       applyTeam(next);
       setNewUserId('');
       setNewName('');
       setNewRole('member');
       setNotice(t('team.addedOk', { name }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (actionMountedRef.current) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
@@ -250,62 +278,74 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const doRemoveMember = async (userId: string, name: string) => {
+    if (!beginTeamMutation()) return;
     setBusy(`remove:${userId}`);
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.removeTeamMember(userId);
+      if (!actionMountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.removedOk', { name }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (actionMountedRef.current) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
   const changeRole = async (userId: string, role: TeamRoleLike) => {
+    if (!beginTeamMutation()) return;
     setBusy(`role:${userId}`);
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.setTeamRole(userId, role);
+      if (!actionMountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.roleChangedOk', { name: userId }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (actionMountedRef.current) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
   const share = async (bot: BotConfigLike) => {
+    if (!beginTeamMutation()) return;
     setBusy(`share:${bot.id}`);
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.shareBot(bot.id);
+      if (!actionMountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.sharedOk', { name: bot.name }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (actionMountedRef.current) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
   const unshare = async (bot: BotConfigLike) => {
+    if (!beginTeamMutation()) return;
     setBusy(`share:${bot.id}`);
     setError('');
     setNotice('');
     try {
       const next = await window.openBot.unshareBot(bot.id);
+      if (!actionMountedRef.current) return;
       applyTeam(next);
       setNotice(t('team.unsharedOk', { name: bot.name }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (actionMountedRef.current) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
@@ -400,6 +440,8 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const saveWorkspace = async () => {
+    if (!actionMountedRef.current) return;
+    const isCurrent = beginAction('workspace-save');
     const dir = workspaceDir.trim();
     if (!dir) return;
     setBusy('workspace');
@@ -411,6 +453,7 @@ export default function TeamView({ bots, onBack }: Props) {
         'setTeamWorkspaceDir',
         dir,
       );
+      if (!isCurrent()) return;
       if (next) {
         setWorkspace(next);
         setWorkspaceDir(next.dir);
@@ -419,13 +462,15 @@ export default function TeamView({ bots, onBack }: Props) {
         setError(t('team.workspaceSaveError'));
       }
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.workspaceSaveError')));
+      if (isCurrent()) setError(safeTeamErrorMessage(e, t('team.workspaceSaveError')));
     } finally {
-      setBusy(null);
+      if (isCurrent()) setBusy(null);
     }
   };
 
   const createServiceAccount = async () => {
+    if (!actionMountedRef.current) return;
+    const isCurrent = beginAction('service-account-create');
     const name = saName.trim();
     if (!name) {
       setSaFormError(t('team.serviceAccountNameRequired'));
@@ -441,6 +486,7 @@ export default function TeamView({ bots, onBack }: Props) {
         'createServiceAccount',
         { name, scope: saScope },
       );
+      if (!isCurrent()) return;
       if (!created) {
         setError(t('team.serviceAccountCreateError'));
         return;
@@ -453,9 +499,9 @@ export default function TeamView({ bots, onBack }: Props) {
       setSaScope('run');
       setNotice(t('team.serviceAccountCreatedOk', { name }));
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
+      if (isCurrent()) setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
     } finally {
-      setBusy(null);
+      if (isCurrent()) setBusy(null);
     }
   };
 
@@ -469,6 +515,8 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const doDeleteServiceAccount = async (account: ServiceAccountView) => {
+    if (!actionMountedRef.current) return;
+    const isCurrent = beginAction('service-account-delete:' + account.id);
     setBusy(`sa-delete:${account.id}`);
     setError('');
     setNotice('');
@@ -478,15 +526,16 @@ export default function TeamView({ bots, onBack }: Props) {
         'deleteServiceAccount',
         account.id,
       );
+      if (!isCurrent()) return;
       if (ok !== false) {
         setServiceAccounts((prev) => prev.filter((a) => a.id !== account.id));
         if (newSaToken?.id === account.id) setNewSaToken(null);
         setNotice(t('team.serviceAccountDeletedOk', { name: account.name }));
       }
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
+      if (isCurrent()) setError(safeTeamErrorMessage(e, t('team.serviceAccountCreateError')));
     } finally {
-      setBusy(null);
+      if (isCurrent()) setBusy(null);
     }
   };
 
