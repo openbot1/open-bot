@@ -9833,5 +9833,15 @@
   "workspace.starterPromptSummarize": "現在の状態を要約し、次の一手を提案する",
   "workspace.starterPrompts": "タスクから始める",
   "workspace.title": "ワークスペース",
-  "workspace.toolCalls": "ツール呼び出し"
+  "workspace.toolCalls": "ツール呼び出し",
+  "mcpApps.review.inferred.permission.callTool": "ツールを呼び出す",
+  "mcpApps.review.inferred.permission.sampleApp": "組み込みサンプルアプリ",
+  "mcpApps.review.inferred.permission.sampleDetail": "組み込みの open-bot サンプル HTML。外部サーバーからコンテンツを取得しません。",
+  "mcpApps.review.inferred.permission.manualApp": "ユーザーが追加したアプリ",
+  "mcpApps.review.inferred.permission.manualDetail": "ローカルに追加されました。サンドボックスで実行する前に提供された内容を確認してください。",
+  "mcpApps.review.inferred.warning.unreviewedTool": "ツールから返されたこのアプリは未審査です。実行前に上記の権限を確認してください。",
+  "mcpApps.review.inferred.runReason.tool": "このアプリはツールから返されたもので、未審査です。実行前に確認してください。",
+  "mcpApps.review.inferred.runReason.sample": "組み込みサンプルアプリです。ツールの承認なしで実行できます。",
+  "mcpApps.review.inferred.runReason.manual": "このアプリはローカルに追加されました。サンドボックスで実行する前に内容を確認してください。",
+  "mcpApps.review.inferred.summary": "{title} ({id}) — 審査: 未審査、リスク: {risk}。"
 }

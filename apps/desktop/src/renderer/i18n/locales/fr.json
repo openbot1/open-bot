@@ -9833,5 +9833,15 @@
   "workspace.starterPromptSummarize": "Résumez l’état actuel et recommandez la prochaine étape",
   "workspace.starterPrompts": "COMMENCER PAR UNE TÂCHE",
   "workspace.title": "Espaces de travail",
-  "workspace.toolCalls": "Appels d’outils"
+  "workspace.toolCalls": "Appels d’outils",
+  "mcpApps.review.inferred.permission.callTool": "Appeler un outil",
+  "mcpApps.review.inferred.permission.sampleApp": "App d’exemple intégrée",
+  "mcpApps.review.inferred.permission.sampleDetail": "HTML d’exemple intégré d’open-bot ; aucun contenu n’est récupéré depuis un serveur externe.",
+  "mcpApps.review.inferred.permission.manualApp": "App ajoutée par l’utilisateur",
+  "mcpApps.review.inferred.permission.manualDetail": "Ajoutée localement ; vérifiez le contenu fourni avant de l’exécuter dans le bac à sable.",
+  "mcpApps.review.inferred.warning.unreviewedTool": "Cette app renvoyée par un outil n’a pas été examinée. Vérifiez les autorisations ci-dessus avant de l’exécuter.",
+  "mcpApps.review.inferred.runReason.tool": "Cette app a été renvoyée par un outil et n’a pas été examinée. Confirmez avant de l’exécuter.",
+  "mcpApps.review.inferred.runReason.sample": "App d’exemple intégrée. Elle peut être exécutée sans approbation d’outil.",
+  "mcpApps.review.inferred.runReason.manual": "Cette app a été ajoutée localement. Vérifiez son contenu avant de l’exécuter dans le bac à sable.",
+  "mcpApps.review.inferred.summary": "{title} ({id}) — examen : non effectué ; risque : {risk}."
 }

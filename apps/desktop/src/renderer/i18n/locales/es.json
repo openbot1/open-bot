@@ -9833,5 +9833,15 @@
   "workspace.starterPromptSummarize": "Resume el estado actual y recomienda el siguiente paso",
   "workspace.starterPrompts": "EMPIEZA CON UNA TAREA",
   "workspace.title": "Espacios de trabajo",
-  "workspace.toolCalls": "Llamadas a herramientas"
+  "workspace.toolCalls": "Llamadas a herramientas",
+  "mcpApps.review.inferred.permission.callTool": "Llamar a una herramienta",
+  "mcpApps.review.inferred.permission.sampleApp": "App de ejemplo integrada",
+  "mcpApps.review.inferred.permission.sampleDetail": "HTML de ejemplo integrado de open-bot; no se obtiene contenido de un servidor externo.",
+  "mcpApps.review.inferred.permission.manualApp": "App añadida por el usuario",
+  "mcpApps.review.inferred.permission.manualDetail": "Añadida localmente; revisa el contenido proporcionado antes de ejecutarla en el sandbox.",
+  "mcpApps.review.inferred.warning.unreviewedTool": "Esta app devuelta por una herramienta aún no se ha revisado. Comprueba los permisos anteriores antes de ejecutarla.",
+  "mcpApps.review.inferred.runReason.tool": "Esta app fue devuelta por una herramienta y aún no se ha revisado. Confirma antes de ejecutarla.",
+  "mcpApps.review.inferred.runReason.sample": "App de ejemplo integrada. Puede ejecutarse sin aprobación de herramientas.",
+  "mcpApps.review.inferred.runReason.manual": "Esta app se añadió localmente. Revisa su contenido antes de ejecutarla en el sandbox.",
+  "mcpApps.review.inferred.summary": "{title} ({id}) — revisión: sin revisar; riesgo: {risk}."
 }
