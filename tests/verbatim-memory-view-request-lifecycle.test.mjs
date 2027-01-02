@@ -26,9 +26,14 @@ test('Verbatim search and pagination are scoped to exact input and selected bot/
 
 test('Verbatim delete/backfill/consolidate/dedup and export completions are mounted/request scoped', () => {
   for (const marker of [
-    'const mutationGenerationRef = useRef(0);',
+    'const mutationGenerationRef = useRef<Record<string, number>>({});',
+    'const beginMutation = (key: string, targetBotId: string) => {',
+    'const isCurrent = beginMutation(`delete:${id}`, targetBotId);',
+    "const isCurrent = beginMutation('backfill', targetBotId);",
+    "const isCurrent = beginMutation('consolidate', targetBotId);",
+    "const isCurrent = beginMutation('dedup', targetBotId);",
     'const exportGenerationRef = useRef(0);',
-    'activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId',
+    'const invalidateMutations = () => {',
     'activeBotIdRef.current === targetBotId && exportGenerationRef.current === requestId',
     'if (!isCurrent()) return;',
     'if (isCurrent()) setConsolidating(false);',
