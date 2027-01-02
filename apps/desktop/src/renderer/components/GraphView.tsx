@@ -12,7 +12,7 @@
  * onSelectBot). Mounted inside MemoryView under the "Knowledge graph"
  * tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -53,10 +53,21 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const mountedRef = useRef(false);
+  const requestedBotIdRef = useRef<string | null>(botId);
+  const searchQueryRef = useRef(searchQuery);
+  const searchGenerationRef = useRef(0);
+  const historyGenerationRef = useRef(0);
+  const loadGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  requestedBotIdRef.current = botId;
+  searchQueryRef.current = searchQuery;
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || requestedBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
       setFacts([]);
       setEntities([]);
@@ -66,7 +77,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setSleepConfig(null);
       setSleepRuns([]);
       setSearchHits(null);
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
       return;
     }
     setLoading(true);
@@ -80,6 +91,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         window.openBot.shareMemoryGraph({ botId: id, action: 'list' }),
         window.openBot.getMemoryGraphSleep({ botId: id, action: 'status' }),
       ]);
+      if (!isCurrent()) return;
       setFacts(factList);
       setEntities(entityList);
       setStats(st);
@@ -90,99 +102,142 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         setSleepRuns(sleep.runs ?? []);
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      searchGenerationRef.current += 1;
+      historyGenerationRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     void load(botId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, statusFilter]);
 
+  useEffect(() => {
+    searchGenerationRef.current += 1;
+    historyGenerationRef.current += 1;
+    setSearchHits(null);
+    setSearchSources([]);
+    setHistory(null);
+    setHistoryFactId('');
+  }, [botId]);
+
   const reload = () => load(botId);
 
   const doSearch = async () => {
-    if (!botId || searchQuery.trim() === '') return;
+    const targetBotId = requestedBotIdRef.current;
+    const targetQuery = searchQueryRef.current.trim();
+    if (!mountedRef.current || !targetBotId || targetQuery === '') return;
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId && searchQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
     setError('');
     try {
-      const result = await window.openBot.searchMemoryGraph({ botId, query: searchQuery.trim() });
+      const result = await window.openBot.searchMemoryGraph({ botId: targetBotId, query: targetQuery });
+      if (!isCurrent()) return;
       setSearchHits(result.hits);
       setSearchSources(result.sourcesUsed);
       if (result.notes.length > 0) setNotice(result.notes.join(' '));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.searchError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.searchError')));
     }
   };
 
   const doQuarantine = async (id: string, action: 'approve' | 'reject') => {
-    if (!botId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId;
     setError('');
     try {
-      await window.openBot.reviewMemoryGraphQuarantine({ botId, action, id });
+      await window.openBot.reviewMemoryGraphQuarantine({ botId: targetBotId, action, id });
+      if (!isCurrent()) return;
       setNotice(action === 'approve' ? t('memoryGraph.quarantineApproved') : t('memoryGraph.quarantineRejected'));
       await reload();
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.quarantineError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.quarantineError')));
     }
   };
 
   const doDelete = async (id: string) => {
-    if (!botId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId;
     setError('');
     try {
-      await window.openBot.deleteMemoryGraphFact({ botId, factId: id });
+      await window.openBot.deleteMemoryGraphFact({ botId: targetBotId, factId: id });
+      if (!isCurrent()) return;
       setConfirmDeleteId('');
       setNotice(t('memoryGraph.deleted'));
       await reload();
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.deleteError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.deleteError')));
     }
   };
 
   const doHistory = async (factId: string) => {
-    if (!botId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++historyGenerationRef.current;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId && historyGenerationRef.current === requestId;
     setError('');
     try {
-      const h = await window.openBot.getMemoryGraphHistory({ botId, factId });
+      const h = await window.openBot.getMemoryGraphHistory({ botId: targetBotId, factId });
+      if (!isCurrent()) return;
       setHistory(h);
       setHistoryFactId(factId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.historyError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.historyError')));
     }
   };
 
   const doShare = async () => {
-    if (!botId || !shareTargetId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId || !shareTargetId) return;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId;
     setError('');
     try {
-      await window.openBot.shareMemoryGraph({ botId, action: 'share', targetBotId: shareTargetId, readOnly: true });
+      await window.openBot.shareMemoryGraph({ botId: targetBotId, action: 'share', targetBotId: shareTargetId, readOnly: true });
+      if (!isCurrent()) return;
       setNotice(t('memoryGraph.sharedMsg'));
       setShareTargetId('');
       await reload();
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.shareError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.shareError')));
     }
   };
 
   const doSleepConfigure = async (enabled: boolean) => {
-    if (!botId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId;
     setError('');
     try {
-      const res = await window.openBot.getMemoryGraphSleep({ botId, action: 'configure', enabled });
+      const res = await window.openBot.getMemoryGraphSleep({ botId: targetBotId, action: 'configure', enabled });
+      if (!isCurrent()) return;
       if (res && 'config' in res) setSleepConfig(res.config);
       setNotice(enabled ? t('memoryGraph.sleepEnabled') : t('memoryGraph.sleepDisabled'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.sleepError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.sleepError')));
     }
   };
 
   const doSleepRun = async () => {
-    if (!botId) return;
+    const targetBotId = requestedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === targetBotId;
     setError('');
     try {
-      const res = await window.openBot.getMemoryGraphSleep({ botId, action: 'run' });
+      const res = await window.openBot.getMemoryGraphSleep({ botId: targetBotId, action: 'run' });
+      if (!isCurrent()) return;
       if (res && 'episodesExamined' in res) {
         setNotice(
           t('memoryGraph.sleepRunDone', {
@@ -195,7 +250,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       }
       await reload();
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.sleepError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.sleepError')));
     }
   };
 
@@ -342,6 +397,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
                 className="btn secondary"
                 data-testid="memory-graph-history-close"
                 onClick={() => {
+                  historyGenerationRef.current += 1;
                   setHistory(null);
                   setHistoryFactId('');
                 }}
