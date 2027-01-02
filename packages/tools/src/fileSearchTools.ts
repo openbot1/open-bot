@@ -293,11 +293,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
 
   const root = resolveWithin(opts.workspaceDir, opts.path ?? '.');
   const gitignoreRules = respectGitignore ? loadGitignoreRules(opts.workspaceDir) : [];
-  // The timeout budget covers the search itself, not the setup above:
-  // on a loaded machine the gitignore load alone can eat a 1ms budget,
-  // timing out before any file is scanned (0 partial results).
-  const deadline = Date.now() + timeoutMs;
-
   const matches: SearchMatch[] = [];
   const perFileCounts: Array<{ file: string; count: number }> = [];
   let filesSearched = 0;
@@ -351,6 +346,11 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
     throw new Error(`Not a file or directory: "${opts.path ?? '.'}"`);
   }
 
+  // File discovery and gitignore processing are setup work. Start the
+  // scan budget only after candidates are collected so a tiny budget
+  // cannot expire before the first file is attempted.
+  const deadline = Date.now() + timeoutMs;
+
   for (const file of candidates) {
     if (matches.length >= maxResults) {
       stoppedEarly = true;
@@ -401,6 +401,11 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
     const lines = content.split('\n');
     let fileCount = 0;
     for (let i = 0; i < lines.length; i++) {
+      // Check before matching so long files with no hits are bounded too.
+      if (i % 200 === 199 && Date.now() > deadline) {
+        timedOut = true;
+        break;
+      }
       const line = lines[i] as string;
       if (!matcher(line)) continue;
       matches.push({
@@ -415,12 +420,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
       fileCount++;
       if (matches.length >= maxResults) {
         stoppedEarly = true;
-        break;
-      }
-      // Check the deadline every 200 lines so a single huge file
-      // cannot blow the time budget.
-      if (i % 200 === 199 && Date.now() > deadline) {
-        timedOut = true;
         break;
       }
     }
