@@ -19,6 +19,12 @@ test('Skills list loads cannot update state after the view unmounts', () => {
   assert.ok(source.includes('if (!mountedRef.current) return;'));
 });
 
+test('lazy skill-content reads retain their independent sequence guard', () => {
+  assert.ok(source.includes('const requestId = ++skillReadSequenceRef.current;'));
+  assert.ok(source.includes('if (requestId !== skillReadSequenceRef.current) return;'));
+  assert.ok(source.includes('if (requestId === skillReadSequenceRef.current) setViewLoading(false);'));
+});
+
 test('stale skill-list requests cannot clear the current request loading state', () => {
   assert.ok(source.includes('if (isCurrent()) setLoading(false);'));
 });
