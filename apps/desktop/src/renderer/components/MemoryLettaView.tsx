@@ -228,7 +228,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
           ? t('memoryLetta.appendCondensed')
           : t('memoryLetta.updated'),
       );
-      void load(targetBotId);
+      await load(targetBotId);
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     } finally {
