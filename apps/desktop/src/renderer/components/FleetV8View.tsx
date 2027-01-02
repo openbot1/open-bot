@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FleetV8DashboardView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
@@ -48,23 +48,44 @@ export default function FleetV8View({ snapshot: snapshotProp }: { snapshot?: Fle
   const [snapshot, setSnapshot] = useState<FleetV8DashboardView | null>(snapshotProp ?? null);
   const [loading, setLoading] = useState(!snapshotProp);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     setLoading(true);
     setError(null);
     try {
       const data = await callOpenBot<FleetV8DashboardView>('fleet:v8-dashboard', 'getFleetV8Dashboard');
+      if (!isCurrent()) return;
       if (data) setSnapshot(data);
       else setError(t('fleetV8.loadError'));
     } catch (err) {
-      setError(redactFleetOperationsError(err, t('fleetV8.loadError')));
+      if (isCurrent()) setError(redactFleetOperationsError(err, t('fleetV8.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
-    if (!snapshotProp) void load();
+    if (snapshotProp) {
+      loadGenerationRef.current += 1;
+      setSnapshot(snapshotProp);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+    void load();
   }, [load, snapshotProp]);
 
   if (loading) return <div className="fleet-v8">{t('fleetV8.loading')}</div>;
