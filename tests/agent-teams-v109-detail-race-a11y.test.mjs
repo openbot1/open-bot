@@ -12,7 +12,7 @@ test('Agent Teams ignores stale detail responses after selection changes or unmo
   assert.ok(source.includes('const requestId = ++detailRequestRef.current;'));
   assert.ok(source.includes('const isCurrent = () => detailRequestRef.current === requestId;'));
   assert.match(source, /return \(\) => \{\s*detailRequestRef\.current \+= 1;\s*\};/);
-  assert.match(source, /if \(isCurrent\(\)\) setDetail\(value\);/);
+  assert.match(source, /if \(!isCurrent\(\)\) return;\s*if \(value\) setDetail\(value\);/);
 });
 
 test('Agent Teams reports detail loading and failure through live regions', () => {
