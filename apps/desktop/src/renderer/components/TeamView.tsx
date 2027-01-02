@@ -380,12 +380,16 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const applyImport = async (bundle: TeamBundleView, overwrite: boolean) => {
+    // Bundle application changes shared team/bot configuration; serialize it
+    // with membership and share mutations so an older snapshot cannot win.
+    if (!beginTeamMutation()) return;
     setImportPending(null);
     setBusy('portable-import');
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.importTeamApply({ bundle, overwrite });
+      if (!actionMountedRef.current) return;
       const r = res.report;
       let msg = t('team.importDone', {
         bots: String(r.botsAdded + r.botsReplaced),
@@ -402,20 +406,24 @@ export default function TeamView({ bots, onBack }: Props) {
         setError(safeTeamErrorMessage(res.failures.join('\n'), t('team.importError', { error: t('team.loadError') })));
       }
       setNotice(msg);
-      await load();
+      if (actionMountedRef.current) await load();
     } catch (e) {
-      setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
+      if (actionMountedRef.current) setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
-      setBusy(null);
+      if (actionMountedRef.current) setBusy(null);
+      finishTeamMutation();
     }
   };
 
   const doImportTeam = async () => {
+    if (!actionMountedRef.current) return;
+    const isCurrent = beginAction('portable-import-open');
     setBusy('portable-import');
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.importTeam();
+      if (!isCurrent()) return;
       if (res.cancelled) return;
       if (res.conflicts.length === 0) {
         await applyImport(res.bundle, false);
@@ -424,9 +432,9 @@ export default function TeamView({ bots, onBack }: Props) {
         setImportPending({ summary: res.summary, conflicts: res.conflicts, bundle: res.bundle });
       }
     } catch (e) {
-      setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
+      if (isCurrent()) setError(t('team.importError', { error: safeTeamErrorMessage(e, t('team.loadError')) }));
     } finally {
-      setBusy(null);
+      if (isCurrent()) setBusy(null);
     }
   };
 
