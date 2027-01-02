@@ -39,6 +39,23 @@ test('Memory Letta query invalidation effects are registered once per independen
   assert.equal((source.match(/\}, \[archivalQuery\]\);/g) ?? []).length, 1);
 });
 
+test('Memory Letta save, append and delete serialize per bot/block to avoid stale full-block writes', () => {
+  assert.ok(source.includes('const blockMutationInFlightRef = useRef<Set<string>>(new Set());'));
+  assert.ok(source.includes('const beginBlockMutation = (blockId: string, targetBotId: string) => {'));
+  assert.ok(source.includes('const lockKey = `${targetBotId}:${blockId}`;'));
+  for (const [startMarker, endMarker] of [
+    ['const saveEdit = async', 'const append = async'],
+    ['const append = async', 'const remove = async'],
+    ['const remove = async', 'const searchRecall = async'],
+  ]) {
+    const start = source.indexOf(startMarker);
+    const body = source.slice(start, source.indexOf(endMarker, start));
+    assert.ok(body.includes('beginBlockMutation(block.id, targetBotId)'));
+    assert.ok(body.includes('finish();'));
+  }
+  assert.ok(source.includes('blockMutationInFlightRef.current.clear();'));
+});
+
 test('Memory Letta independent block/proposal/Sleep mutations have per-key ownership', () => {
   for (const marker of [
     'const mutationGenerationRef = useRef<Record<string, number>>({});',
