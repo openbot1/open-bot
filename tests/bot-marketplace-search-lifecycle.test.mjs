@@ -27,3 +27,14 @@ test('Bot Marketplace catalog results are mounted-only and workspace selection n
   assert.ok(source.includes('  }, []);'));
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*catalogGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;/);
 });
+
+test('Bot Marketplace action completions do not update detached renderer state', () => {
+  for (const marker of [
+    'if (mountedRef.current) setActionError(redactBotMarketplaceErrorMessage(err, t(\'botMarketplace.installError\')));',
+    'if (mountedRef.current) setInstallingId(null);',
+    'if (!mountedRef.current) return;\n      setEntries((prev) =>',
+    'if (mountedRef.current && versions) setVersionsByEntry',
+    'if (mountedRef.current) setRatingId(null);',
+    'if (mountedRef.current) setInstallingCollectionId(null);',
+  ]) assert.ok(source.includes(marker), 'missing marketplace action lifecycle guard: ' + marker);
+});
