@@ -18,6 +18,7 @@ test('Model Picker rail reads are scoped to the latest provider/filter selection
 
 test('Model Picker refresh status cannot leak across provider changes or unmount', () => {
   assert.ok(source.includes('const refreshStatusGenerationRef = useRef(0);'));
+  assert.ok(source.includes('setRefreshInfo(null);'));
   assert.ok(source.includes('providerIdRef.current === providerId && refreshStatusGenerationRef.current === requestId'));
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*railLoadGenerationRef\.current \+= 1;\s*refreshStatusGenerationRef\.current \+= 1;\s*modelRefreshGenerationRef\.current \+= 1;/);
 });
