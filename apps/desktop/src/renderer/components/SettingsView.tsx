@@ -1918,8 +1918,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
           setVaultStorageStatus(null);
         }
       } catch {
-        setVaultStorageStatus(null);
+        if (isCurrent()) setVaultStorageStatus(null);
       }
+      if (!isCurrent()) return;
       setVaultError('');
       vaultLoadedOnce.current = true;
     } catch {
