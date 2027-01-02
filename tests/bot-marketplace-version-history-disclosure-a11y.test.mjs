@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test('Bot Marketplace version history exposes expanded state and a persistent entry-specific region', () => {
-  assert.ok(source.includes("import { useCallback, useEffect, useId, useState } from 'react'"));
+  assert.ok(source.includes("import { useCallback, useEffect, useId, useRef, useState } from 'react'"));
   assert.ok(source.includes('const versionsDisclosureBaseId = useId();'));
   assert.ok(source.includes('aria-expanded={expandedVersionsId === entry.id}'));
   assert.ok(source.includes("aria-label={`${t('botMarketplace.versions')}: ${entry.name}`}"));
@@ -26,8 +26,8 @@ test('Bot Marketplace keeps lazy version loading/cache and version details uncha
     'if (versionsByEntry[entry.id]) return;',
     "'marketplace-v3:versions'",
     "'listMarketplaceEntryVersions'",
-    'if (versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));',
-    'setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));',
+    'if (mountedRef.current && versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));',
+    'if (mountedRef.current) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));',
     "t('botMarketplace.noVersions')",
     'versionsByEntry[entry.id] ?? []',
     'new Date(v.at).toLocaleDateString()',
