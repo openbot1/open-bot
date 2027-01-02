@@ -33,7 +33,12 @@ test('template mutation completions cannot update state or call parent callbacks
     assert.ok(body.includes('if (isCurrent()) setBusy(false);'), name + ' guards busy cleanup');
   }
   assert.ok(source.includes('if (!isCurrent()) return;'));
-  assert.match(source, /if \(!isCurrent\(\)\) return;[\s\S]*?onInstalled\(\);/);
+  const applyStart = source.indexOf('const applyTemplate = async');
+  const applyEnd = source.indexOf('const exportTemplate', applyStart);
+  const applyBody = source.slice(applyStart, applyEnd);
+  assert.ok(applyBody.indexOf('if (!isCurrent()) return;') < applyBody.indexOf('onInstalled();'));
+  assert.ok(source.includes('if (!mountedRef.current) return () => false;'));
+  assert.match(source, /mountedRef\.current = false;[\s\S]*?templatesLoadGenerationRef\.current \+= 1;[\s\S]*?for \(const key of Object\.keys\(actionGenerationRef\.current\)\)/);
 });
 
 test('template import file reading and DOM export are abandoned after modal unmount', () => {
