@@ -24,7 +24,7 @@
  * @open-bot/tools). Props follow the MemoryView pattern (bots + botId +
  * onSelectBot).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactErrorMessage } from './settingsChildErrorRedaction';
 import type {
@@ -60,9 +60,39 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  const recallQueryRef = useRef(recallQuery);
+  const recallAsOfRef = useRef(recallAsOf);
+  const timelineSubjectRef = useRef(timelineSubject);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const recallGenerationRef = useRef(0);
+  const timelineGenerationRef = useRef(0);
+  const actionGenerationRef = useRef(0);
+  const searchingRef = useRef(searching);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  recallQueryRef.current = recallQuery;
+  recallAsOfRef.current = recallAsOf;
+  timelineSubjectRef.current = timelineSubject;
+  searchingRef.current = searching;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      recallGenerationRef.current += 1;
+      timelineGenerationRef.current += 1;
+      actionGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setStats(null);
       setBlocks([]);
       setQuarantine([]);
@@ -77,88 +107,148 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
         window.openBot.listMemoryV10Blocks({ botId: id }),
         window.openBot.listMemoryV10Quarantine({ botId: id }),
       ]);
+      if (!isCurrent()) return;
       setStats(st);
       setBlocks(bl);
       setQuarantine(qu);
     } catch (err) {
-      setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
+      if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    recallGenerationRef.current += 1;
+    timelineGenerationRef.current += 1;
+    actionGenerationRef.current += 1;
+    searchingRef.current = '';
+    setSearching('');
+    setRecallHits([]);
+    setTimeline([]);
     void load(botId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId]);
 
+  useEffect(() => {
+    recallGenerationRef.current += 1;
+    if (searchingRef.current === 'recall') {
+      searchingRef.current = '';
+      setSearching('');
+    }
+    setRecallHits([]);
+  }, [recallQuery, recallAsOf]);
+
+  useEffect(() => {
+    timelineGenerationRef.current += 1;
+    if (searchingRef.current === 'timeline') {
+      searchingRef.current = '';
+      setSearching('');
+    }
+    setTimeline([]);
+  }, [timelineSubject]);
+
   const runRecall = async () => {
-    if (!activeBot || recallQuery.trim() === '') return;
+    const targetBotId = activeBotIdRef.current;
+    const targetQuery = recallQueryRef.current.trim();
+    const targetAsOf = recallAsOfRef.current.trim();
+    if (!mountedRef.current || !targetBotId || targetQuery === '') return;
+    const requestId = ++recallGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && recallAsOfRef.current.trim() === targetAsOf && recallGenerationRef.current === requestId;
+    searchingRef.current = 'recall';
     setSearching('recall');
     setError('');
     try {
       const res = await window.openBot.searchMemoryV10({
-        botId: activeBot.id,
-        query: recallQuery.trim(),
-        asOf: recallAsOf.trim() === '' ? undefined : recallAsOf.trim(),
+        botId: targetBotId,
+        query: targetQuery,
+        asOf: targetAsOf === '' ? undefined : targetAsOf,
       });
+      if (!isCurrent()) return;
       setRecallHits(res.hits);
       setNotice(t('memoryV10.recallFound', { count: String(res.hits.length) }));
     } catch (err) {
-      setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
+      if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      setSearching('');
+      if (isCurrent()) {
+        searchingRef.current = '';
+        setSearching('');
+      }
     }
   };
 
   const runTimeline = async () => {
-    if (!activeBot || timelineSubject.trim() === '') return;
+    const targetBotId = activeBotIdRef.current;
+    const targetSubject = timelineSubjectRef.current.trim();
+    if (!mountedRef.current || !targetBotId || targetSubject === '') return;
+    const requestId = ++timelineGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && timelineSubjectRef.current.trim() === targetSubject && timelineGenerationRef.current === requestId;
+    searchingRef.current = 'timeline';
     setSearching('timeline');
     setError('');
     try {
-      const entries = await window.openBot.getMemoryV10Timeline({ botId: activeBot.id, subject: timelineSubject.trim() });
-      setTimeline(entries);
+      const entries = await window.openBot.getMemoryV10Timeline({ botId: targetBotId, subject: targetSubject });
+      if (isCurrent()) setTimeline(entries);
     } catch (err) {
-      setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
+      if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      setSearching('');
+      if (isCurrent()) {
+        searchingRef.current = '';
+        setSearching('');
+      }
     }
   };
 
   const decideQuarantine = async (id: string, approve: boolean) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++actionGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && actionGenerationRef.current === requestId;
+    searchingRef.current = `quarantine-${id}`;
     setSearching(`quarantine-${id}`);
     setError('');
     try {
-      const res = await window.openBot.decideMemoryV10Quarantine({ botId: activeBot.id, id, approve });
+      const res = await window.openBot.decideMemoryV10Quarantine({ botId: targetBotId, id, approve });
+      if (!isCurrent()) return;
       setNotice(t('memoryV10.quarantineDecided', { status: res.status }));
-      await load(activeBot.id);
+      await load(targetBotId);
     } catch (err) {
-      setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
+      if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      setSearching('');
+      if (isCurrent()) {
+        searchingRef.current = '';
+        setSearching('');
+      }
     }
   };
 
   const doRollback = async (blockId: string) => {
-    if (!activeBot || rollbackVersion.trim() === '') return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId || rollbackVersion.trim() === '') return;
     const toVersion = Number(rollbackVersion);
     if (!Number.isInteger(toVersion) || toVersion < 1) {
       setError(t('memoryV10.rollbackInvalidVersion'));
       return;
     }
+    const requestId = ++actionGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && actionGenerationRef.current === requestId;
+    searchingRef.current = `rollback-${blockId}`;
     setSearching(`rollback-${blockId}`);
     setError('');
     try {
-      const report = await window.openBot.rollbackMemoryV10Block({ botId: activeBot.id, blockId, toVersion });
+      const report = await window.openBot.rollbackMemoryV10Block({ botId: targetBotId, blockId, toVersion });
+      if (!isCurrent()) return;
       setNotice(t('memoryV10.rollbackDone', { version: String(report.newVersion) }));
       setRollbackForId('');
       setRollbackVersion('');
-      await load(activeBot.id);
+      await load(targetBotId);
     } catch (err) {
-      setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
+      if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      setSearching('');
+      if (isCurrent()) {
+        searchingRef.current = '';
+        setSearching('');
+      }
     }
   };
 
