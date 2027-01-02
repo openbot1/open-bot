@@ -75,12 +75,22 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const loadGenerationRef = useRef(0);
   const searchGenerationRef = useRef(0);
   const pageGenerationRef = useRef(0);
-  const mutationGenerationRef = useRef(0);
+  const mutationGenerationRef = useRef<Record<string, number>>({});
   const exportGenerationRef = useRef(0);
   activeBotIdRef.current = activeBot?.id ?? null;
   queryRef.current = query;
   wingRef.current = wing;
   roomRef.current = room;
+  const beginMutation = (key: string, targetBotId: string) => {
+    const requestId = (mutationGenerationRef.current[key] ?? 0) + 1;
+    mutationGenerationRef.current[key] = requestId;
+    return () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current[key] === requestId;
+  };
+  const invalidateMutations = () => {
+    for (const key of Object.keys(mutationGenerationRef.current)) {
+      mutationGenerationRef.current[key] = (mutationGenerationRef.current[key] ?? 0) + 1;
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -89,7 +99,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
       loadGenerationRef.current += 1;
       searchGenerationRef.current += 1;
       pageGenerationRef.current += 1;
-      mutationGenerationRef.current += 1;
+      invalidateMutations();
       exportGenerationRef.current += 1;
     };
   }, []);
@@ -135,7 +145,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   useEffect(() => {
     searchGenerationRef.current += 1;
     pageGenerationRef.current += 1;
-    mutationGenerationRef.current += 1;
+    invalidateMutations();
     exportGenerationRef.current += 1;
     setSearchResult(null);
     setSearching(false);
@@ -231,8 +241,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const deleteRecord = async (id: string) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation(`delete:${id}`, targetBotId);
     setError('');
     try {
       const result = await window.openBot.deleteVerbatimMemory({ botId: targetBotId, id });
@@ -275,8 +284,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
     const targetWing = wingRef.current;
     const targetRoom = roomRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation('backfill', targetBotId);
     setError('');
     setNotice('');
     try {
@@ -299,8 +307,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
     const targetBotId = activeBotIdRef.current;
     const targetWing = wingRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation('consolidate', targetBotId);
     setConsolidating(true);
     setError('');
     setNotice('');
@@ -323,8 +330,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
     const targetWing = wingRef.current;
     const targetRoom = roomRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation('dedup', targetBotId);
     setError('');
     try {
       const result = await window.openBot.applyVerbatimDedup({
