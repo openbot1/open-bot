@@ -63,10 +63,11 @@ export default function ConversationV112Panel(props: ConversationV112PanelProps)
   const panelHeadingId = useId();
   const { state, events, loading, loadError } = props;
 
-  if (loading) {
-    return <div className="conv-v112-panel" role="status" aria-live="polite"><p>{t('convV112.loading')}</p></div>;
-  }
-  if (loadError) {
+  const renderPanel = () => {
+    if (loading) {
+      return <div className="conv-v112-panel"><p>{t('convV112.loading')}</p></div>;
+    }
+    if (loadError) {
     return (
       <div className="conv-v112-panel">
         <div role="alert">
@@ -77,11 +78,11 @@ export default function ConversationV112Panel(props: ConversationV112PanelProps)
       </div>
     );
   }
-  if (!state) {
-    return <div className="conv-v112-panel" role="status"><p>{t('convV112.empty')}</p></div>;
-  }
+    if (!state) {
+      return <div className="conv-v112-panel"><p>{t('convV112.empty')}</p></div>;
+    }
 
-  return (
+    return (
     <div className="conv-v112-panel" role="region" aria-labelledby={panelHeadingId}>
       <h2 id={panelHeadingId}>{t('convV112.title')}</h2>
       <p>{t('convV112.subtitle')}</p>
@@ -120,6 +121,16 @@ export default function ConversationV112Panel(props: ConversationV112PanelProps)
           </li>
         ))}
       </ul>
+    </div>
+    );
+  };
+
+  return (
+    <div className="conv-v112-panel-shell">
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {loading ? t('convV112.loading') : ''}
+      </span>
+      {renderPanel()}
     </div>
   );
 }
