@@ -97,7 +97,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const load = async (id: string | null, w: string, r: string) => {
     if (!mountedRef.current || activeBotIdRef.current !== id) return;
     const requestId = ++loadGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && wingRef.current === w && roomRef.current === r && loadGenerationRef.current === requestId;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
       if (!isCurrent()) return;
       setStats(null);
