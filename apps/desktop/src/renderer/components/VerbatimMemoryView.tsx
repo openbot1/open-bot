@@ -97,6 +97,7 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   const load = async (id: string | null, w: string, r: string) => {
     if (!mountedRef.current || activeBotIdRef.current !== id) return;
     const requestId = ++loadGenerationRef.current;
+    pageGenerationRef.current += 1;
     const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
       if (!isCurrent()) return;
@@ -150,7 +151,6 @@ export default function VerbatimMemoryView({ bots, botId, onSelectBot }: Props) 
   useEffect(() => {
     searchGenerationRef.current += 1;
     pageGenerationRef.current += 1;
-    setSearchResult(null);
     setSearching(false);
     setLoadingMore(false);
   }, [query, wing, room]);
