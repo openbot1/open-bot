@@ -35,6 +35,25 @@ test('Invalid member input cannot leak the serialized Team mutation lock', () =>
   assert.ok(body.indexOf("if (!name)") < body.indexOf('if (!beginTeamMutation()) return;'));
 });
 
+test('Team bundle application serializes with TeamConfig writes and ignores stale UI completion', () => {
+  const start = source.indexOf('const applyImport = async');
+  const end = source.indexOf('const doImportTeam', start);
+  const body = source.slice(start, end);
+  assert.ok(body.includes('if (!beginTeamMutation()) return;'));
+  assert.ok(body.includes('if (!actionMountedRef.current) return;'));
+  assert.ok(body.includes('finishTeamMutation();'));
+  assert.ok(body.indexOf('if (!beginTeamMutation()) return;') < body.indexOf('importTeamApply'));
+});
+
+test('Team bundle picker completion is mounted and request-generation guarded', () => {
+  const start = source.indexOf('const doImportTeam = async');
+  const end = source.indexOf('// ---- v0.5:', start);
+  const body = source.slice(start, end);
+  assert.ok(body.includes("beginAction('portable-import-open')"));
+  assert.ok(body.includes('if (!isCurrent()) return;'));
+  assert.ok(body.includes('if (isCurrent()) setBusy(null);'));
+});
+
 test('Team write generations are invalidated on unmount', () => {
   assert.match(source, /actionMountedRef\.current = true;\s*return \(\) => \{\s*actionMountedRef\.current = false;\s*teamMutationInFlightRef\.current = false;\s*for \(const key of Object\.keys\(actionGenerationRef\.current\)\)/);
 });
