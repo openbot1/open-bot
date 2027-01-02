@@ -1873,19 +1873,19 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
               </div>
               <div className="chat-starter-prompts-grid">
                 <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-plan"
-                  onClick={() => { onInputChange(t('workspace.starterPromptPlan')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  onClick={() => { onInputChange(t('workspace.starterPromptPlan')); textareaRef.current?.focus(); }}>
                   <span className="chat-starter-prompt-index" aria-hidden="true">01 / PLAN</span>
                   <span className="chat-starter-prompt-copy">{t('workspace.starterPromptPlan')}</span>
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
                 </button>
                 <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
-                  onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  onClick={() => { onInputChange(t('workspace.starterPromptReview')); textareaRef.current?.focus(); }}>
                   <span className="chat-starter-prompt-index" aria-hidden="true">02 / REVIEW</span>
                   <span className="chat-starter-prompt-copy">{t('workspace.starterPromptReview')}</span>
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
                 </button>
                 <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
-                  onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); textareaRef.current?.focus(); }}>
                   <span className="chat-starter-prompt-index" aria-hidden="true">03 / SUMMARY</span>
                   <span className="chat-starter-prompt-copy">{t('workspace.starterPromptSummarize')}</span>
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
