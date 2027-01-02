@@ -36,6 +36,6 @@ test('Memory Blocks independent operations have per-key completion ownership', (
 });
 
 test('Memory Blocks invalidates list and mutation work on unmount and bot switch', () => {
-  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;/);
-  assert.match(source, /mutationGenerationRef\.current \+= 1;\s*setEditingId\(''\);\s*setConfirmDeleteId\(''\);\s*setShareTargetId\(''\);/);
+  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*invalidateMutations\(\);/);
+  assert.match(source, /invalidateMutations\(\);\s*setEditingId\(''\);\s*setConfirmDeleteId\(''\);\s*setShareTargetId\(''\);/);
 });
