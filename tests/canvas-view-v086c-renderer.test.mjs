@@ -384,3 +384,43 @@ test('renderer: failed list shows the load error and does not crash', { skip: !h
   await waitFor(bodyHas('list failed'), 10_000, 'load error to appear');
   assert.equal(await evalJsStrict(`document.querySelectorAll('[data-testid^="canvas-item-"]').length`), 0, 'no canvas rows on load failure');
 });
+
+
+test('renderer: stale bot-list and canvas-detail responses cannot replace the selected bot', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('race')`), true, 'mounting CanvasView race scenario');
+  await waitFor(`window.__canvasPendingLists.get('bot-a')?.length === 1`, 10_000, 'initial Bot A list request');
+  assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-b'); true`), true, 'switching to Bot B');
+  await waitFor(`window.__canvasPendingLists.get('bot-b')?.length === 1`, 10_000, 'Bot B list request');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasList('bot-b', 0, [{ id: 'b1', title: 'Bot B Canvas', version: 1, updatedAt: '2027-01-01T00:00:00.000Z', blockCount: 1 }]); true`), true, 'resolving current Bot B list');
+  await waitFor(bodyHas('Bot B Canvas'), 10_000, 'Bot B canvas to appear');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-b1')), true, 'opening Bot B canvas');
+  await waitFor(`window.__canvasPendingDocuments.length === 1`, 10_000, 'Bot B detail request');
+  assert.equal(await evalJsStrict(`window.__switchCanvasBot('bot-a'); true`), true, 'switching back to Bot A');
+  await waitFor(`window.__canvasPendingLists.get('bot-a')?.length === 2`, 10_000, 'new Bot A list request');
+  assert.equal(await evalJsStrict(bodyHas('Bot B Canvas')), false, 'previous bot summaries are cleared during the switch');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasList('bot-a', 1, [{ id: 'a2', title: 'Current Bot A Canvas', version: 1, updatedAt: '2027-01-01T00:00:00.000Z', blockCount: 1 }]); true`), true, 'resolving current Bot A list');
+  await waitFor(bodyHas('Current Bot A Canvas'), 10_000, 'current Bot A canvas to appear');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasDocument(0, { id: 'b1', title: 'Stale Bot B Detail', blocks: [], version: 1, updatedAt: '2027-01-01T00:00:00.000Z', botId: 'bot-b' }); true`), true, 'resolving stale Bot B detail');
+  await sleep(300);
+  assert.equal(await evalJsStrict(`!!document.querySelector('[data-testid="canvas-content"]')`), false, 'stale detail is not rendered under Bot A');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasList('bot-a', 0, [{ id: 'a1', title: 'Stale Bot A Canvas', version: 1, updatedAt: '2026-01-01T00:00:00.000Z', blockCount: 1 }]); true`), true, 'resolving the older Bot A list last');
+  await sleep(300);
+  assert.equal(await evalJsStrict(bodyHas('Current Bot A Canvas')), true, 'newer Bot A result remains visible');
+  assert.equal(await evalJsStrict(bodyHas('Stale Bot A Canvas')), false, 'older Bot A result cannot overwrite the current list');
+});
+
+
+test('renderer: pending canvas reads are ignored after unmount', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJsStrict(`window.__mountCanvas('race')`), true, 'mounting CanvasView race scenario');
+  await waitFor(`window.__canvasPendingLists.get('bot-a')?.length === 1`, 10_000, 'pending list request');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasList('bot-a', 0, [{ id: 'c-pending', title: 'Pending Canvas', version: 1, updatedAt: '2027-01-01T00:00:00.000Z', blockCount: 1 }]); true`), true, 'resolving list');
+  await waitFor(bodyHas('Pending Canvas'), 10_000, 'canvas list to appear');
+  assert.equal(await evalJsStrict(clickTestId('canvas-open-c-pending')), true, 'opening pending canvas');
+  await waitFor(`window.__canvasPendingDocuments.length === 1`, 10_000, 'pending detail request');
+  assert.equal(await evalJsStrict(`window.__unmountCanvas(); true`), true, 'unmounting CanvasView');
+  assert.equal(await evalJsStrict(`window.__resolveCanvasDocument(0, { id: 'c-pending', title: 'Unmounted Detail', blocks: [], version: 1, updatedAt: '2027-01-01T00:00:00.000Z', botId: 'bot-a' }); true`), true, 'resolving detail after unmount');
+  await sleep(300);
+  assert.equal(await evalJsStrict(`window.__mountCanvas('loaded')`), true, 'mounting a fresh CanvasView');
+  await waitFor(bodyHas('Ghi chú tuần'), 10_000, 'fresh view list to load');
+  assert.equal(await evalJsStrict(bodyHas('Unmounted Detail')), false, 'unmounted detail cannot leak into a later view');
+});

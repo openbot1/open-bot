@@ -26,7 +26,10 @@ let root: Root | null = null;
 
 const BOTS: BotConfigLike[] = [
   { id: 'bot-a', name: 'Bot A', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
+  { id: 'bot-b', name: 'Bot B', providerId: 'ollama', model: 'llama3', systemPrompt: '', workspaceDir: '/tmp', autoApprove: false },
 ];
+const pendingLists = new Map<string, Array<(value: unknown[]) => void>>();
+const pendingDocuments: Array<(value: unknown) => void> = [];
 
 const DOCS: Record<string, unknown> = {
   c1: {
@@ -61,11 +64,22 @@ function summaries() {
 
 function installMock(scenario: string): void {
   const api: Record<string, unknown> = {
-    listCanvases: () =>
-      scenario === 'load-fails'
+    listCanvases: (botId: string) => {
+      if (scenario === 'race') {
+        return new Promise((resolve) => {
+          const queue = pendingLists.get(botId) ?? [];
+          queue.push(resolve);
+          pendingLists.set(botId, queue);
+        });
+      }
+      return scenario === 'load-fails'
         ? Promise.reject(new Error('list failed'))
-        : Promise.resolve(scenario === 'empty' ? [] : summaries()),
-    getCanvas: (_botId: string, id: string) => {
+        : Promise.resolve(scenario === 'empty' ? [] : summaries());
+    },
+    getCanvas: (botId: string, id: string) => {
+      if (scenario === 'race') {
+        return new Promise((resolve) => pendingDocuments.push(resolve));
+      }
       const doc = DOCS[id];
       if (!doc) return Promise.reject(new Error('not found'));
       return Promise.resolve(JSON.parse(JSON.stringify(doc)));
@@ -103,6 +117,8 @@ function mountCanvas(scenario: string): boolean {
     botId: 'bot-a',
   };
   installMock(scenario);
+  pendingLists.clear();
+  pendingDocuments.length = 0;
   const el = document.getElementById('root');
   if (!el) return false;
   if (root) {
@@ -110,8 +126,31 @@ function mountCanvas(scenario: string): boolean {
     root = null;
   }
   root = createRoot(el);
-  root.render(<CanvasView bots={BOTS} botId="bot-a" onBack={() => undefined} />);
+  root.render(<CanvasView bots={BOTS} botId="bot-a" onBack={() => undefined} onSelectBot={switchBot} />);
   return true;
 }
 
-(window as unknown as { __mountCanvas: (s: string) => boolean }).__mountCanvas = mountCanvas;
+function unmountCanvas(): void {
+  root?.unmount();
+  root = null;
+}
+
+function switchBot(id: string): void {
+  root?.render(<CanvasView bots={BOTS} botId={id} onBack={() => undefined} onSelectBot={switchBot} />);
+}
+
+(window as unknown as {
+  __mountCanvas: (s: string) => boolean;
+  __switchCanvasBot: (id: string) => void;
+  __unmountCanvas: () => void;
+  __resolveCanvasList: (botId: string, index: number, value: unknown[]) => void;
+  __resolveCanvasDocument: (index: number, value: unknown) => void;
+  __canvasPendingLists: Map<string, Array<(value: unknown[]) => void>>;
+  __canvasPendingDocuments: Array<(value: unknown) => void>;
+}).__mountCanvas = mountCanvas;
+(window as any).__switchCanvasBot = switchBot;
+(window as any).__unmountCanvas = unmountCanvas;
+(window as any).__resolveCanvasList = (botId: string, index: number, value: unknown[]) => pendingLists.get(botId)?.[index]?.(value);
+(window as any).__resolveCanvasDocument = (index: number, value: unknown) => pendingDocuments[index]?.(value);
+(window as any).__canvasPendingLists = pendingLists;
+(window as any).__canvasPendingDocuments = pendingDocuments;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   CanvasBlockView,
@@ -120,46 +120,87 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   const [viewLoading, setViewLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const mountedRef = useRef(false);
+  const effectiveBotIdRef = useRef<string | null>(null);
+  const listRequestRef = useRef(0);
+  const viewRequestRef = useRef(0);
 
   // Bot being viewed: the one selected in App, defaulting to the first bot.
   const effectiveBotId = botId ?? bots[0]?.id ?? null;
+  effectiveBotIdRef.current = effectiveBotId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      listRequestRef.current += 1;
+      viewRequestRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string) => {
+    if (!mountedRef.current || effectiveBotIdRef.current !== id) return;
+    const requestId = ++listRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      effectiveBotIdRef.current === id &&
+      listRequestRef.current === requestId;
+
     setLoading(true);
     try {
-      setSummaries(await window.openBot.listCanvases(id));
+      const next = await window.openBot.listCanvases(id);
+      if (!isCurrent()) return;
+      setSummaries(next);
       setError('');
     } catch (e) {
+      if (!isCurrent()) return;
       setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.loadError'))));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    // Invalidate both list and detail reads before the new bot can paint.
+    listRequestRef.current += 1;
+    viewRequestRef.current += 1;
+    setViewing(null);
+    setSummaries([]);
+    setViewLoading(false);
+    setConfirmDeleteId('');
+    setNotice('');
+    setError('');
     if (!effectiveBotId) {
       setLoading(false);
       setSummaries([]);
       return;
     }
-    setViewing(null);
-    setConfirmDeleteId('');
     void load(effectiveBotId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveBotId]);
 
   const openCanvas = async (id: string) => {
-    if (!effectiveBotId) return;
+    if (!effectiveBotId || !mountedRef.current) return;
+    const requestedBotId = effectiveBotId;
+    const requestId = ++viewRequestRef.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      effectiveBotIdRef.current === requestedBotId &&
+      viewRequestRef.current === requestId;
+
     setViewLoading(true);
     setNotice('');
+    setError('');
     try {
-      setViewing(await window.openBot.getCanvas(effectiveBotId, id));
-      setError('');
+      const document = await window.openBot.getCanvas(requestedBotId, id);
+      if (!isCurrent()) return;
+      setViewing(document);
     } catch (e) {
+      if (!isCurrent()) return;
       setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.readError'))));
       setViewing(null);
     } finally {
-      setViewLoading(false);
+      if (isCurrent()) setViewLoading(false);
     }
   };
 
@@ -185,14 +226,17 @@ export default function CanvasView({ bots, botId, onBack, onSelectBot }: Props) 
   };
 
   const deleteCanvas = async (id: string) => {
-    if (!effectiveBotId) return;
+    if (!effectiveBotId || !mountedRef.current) return;
+    const requestedBotId = effectiveBotId;
     try {
-      await window.openBot.deleteCanvas(effectiveBotId, id);
+      await window.openBot.deleteCanvas(requestedBotId, id);
+      if (!mountedRef.current || effectiveBotIdRef.current !== requestedBotId) return;
       setConfirmDeleteId('');
       if (viewing?.id === id) setViewing(null);
       setNotice(t('canvas.deleted'));
-      await load(effectiveBotId);
+      await load(requestedBotId);
     } catch (e) {
+      if (!mountedRef.current || effectiveBotIdRef.current !== requestedBotId) return;
       setError(String(redactDisplayValue(e instanceof Error ? e.message : t('canvas.deleteError'))));
     }
   };
