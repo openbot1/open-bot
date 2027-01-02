@@ -30,6 +30,20 @@ export default function McpAppsView({ onBack }: Props) {
   const [busy, setBusy] = useState(false);
   const refreshRequestIdRef = useRef(0);
   const mountedRef = useRef(false);
+  const actionInFlightRef = useRef(false);
+  const actionGenerationRef = useRef(0);
+  const beginAction = () => {
+    if (!mountedRef.current || actionInFlightRef.current) return null;
+    actionInFlightRef.current = true;
+    return ++actionGenerationRef.current;
+  };
+  const isActionCurrent = (requestId: number) =>
+    mountedRef.current && actionInFlightRef.current && actionGenerationRef.current === requestId;
+  const finishAction = (requestId: number) => {
+    if (actionGenerationRef.current !== requestId) return;
+    actionInFlightRef.current = false;
+    if (mountedRef.current) setBusy(false);
+  };
   // v1.05: the user confirmed running this app after reading the security
   // review (only meaningful for apps that need confirmation — tool-result has no
   // review yet). Sample/manual apps run immediately, no confirmation needed.
@@ -69,12 +83,15 @@ export default function McpAppsView({ onBack }: Props) {
     return () => {
       mountedRef.current = false;
       refreshRequestIdRef.current += 1;
+      actionGenerationRef.current += 1;
+      actionInFlightRef.current = false;
     };
   }, [refresh]);
 
   useEffect(() => {
     if (typeof window.openBot.onMcpAppsChanged !== 'function') return undefined;
     return window.openBot.onMcpAppsChanged((next) => {
+      if (!mountedRef.current) return;
       // A pushed update is newer than any list request already in flight.
       refreshRequestIdRef.current += 1;
       setApps(next);
@@ -106,6 +123,8 @@ export default function McpAppsView({ onBack }: Props) {
 
   const openSample = async () => {
     if (typeof window.openBot.openMcpApp !== 'function') return;
+    const requestId = beginAction();
+    if (requestId === null) return;
     setBusy(true);
     setError('');
     try {
@@ -115,28 +134,32 @@ export default function McpAppsView({ onBack }: Props) {
         html: SAMPLE_APP_HTML,
         origin: 'sample',
       });
+      if (!isActionCurrent(requestId)) return;
       setSelectedId(opened.id);
       await refresh();
     } catch (err) {
-      setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
+      if (isActionCurrent(requestId)) setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
-      setBusy(false);
+      finishAction(requestId);
     }
   };
 
   const closeApp = async (id: string) => {
     if (typeof window.openBot.closeMcpApp !== 'function') return;
+    const requestId = beginAction();
+    if (requestId === null) return;
     setBusy(true);
     setError('');
     try {
       await window.openBot.closeMcpApp(id);
-      if (selectedId === id) setSelectedId(null);
-      if (approvedId === id) setApprovedId(null);
+      if (!isActionCurrent(requestId)) return;
+      setSelectedId((current) => current === id ? null : current);
+      setApprovedId((current) => current === id ? null : current);
       await refresh();
     } catch (err) {
-      setError(t('mcpApps.closeFailed', { message: safeMcpAppsErrorMessage(err) }));
+      if (isActionCurrent(requestId)) setError(t('mcpApps.closeFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
-      setBusy(false);
+      finishAction(requestId);
     }
   };
 
