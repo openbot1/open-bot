@@ -117,7 +117,7 @@ async function launchApp() {
 async function clickTestId(testId) {
   const selector = JSON.stringify('[data-testid="' + testId + '"]');
   return evalJs('(() => { const element = document.querySelector(' + selector
-    + '); if (!element || element.disabled) return false; element.click(); return true; })()');
+    + '); if (!element || element.disabled) return false; element.focus(); element.click(); return true; })()');
 }
 
 async function pressKey(key, virtualKeyCode, textValue) {
