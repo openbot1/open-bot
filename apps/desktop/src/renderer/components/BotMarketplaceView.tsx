@@ -72,6 +72,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const searchGenerationRef = useRef(0);
   const installWorkspaceIdRef = useRef(installWorkspaceId);
   installWorkspaceIdRef.current = installWorkspaceId;
+  const searchInputKey = JSON.stringify([query, category, sort]);
+  const searchInputKeyRef = useRef(searchInputKey);
+  searchInputKeyRef.current = searchInputKey;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -111,8 +114,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
 
   const search = useCallback(async () => {
     if (!mountedRef.current) return;
+    const targetSearchInputKey = searchInputKey;
     const requestId = ++searchGenerationRef.current;
-    const isCurrent = () => mountedRef.current && searchGenerationRef.current === requestId;
+    const isCurrent = () => mountedRef.current && searchGenerationRef.current === requestId && searchInputKeyRef.current === targetSearchInputKey;
     setLoading(true);
     setError(null);
     try {
@@ -380,7 +384,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
                 <>
                   <label style={{ fontSize: 13 }}>
                     {t('botMarketplace.installToWorkspace')}{' '}
-                    <select value={installWorkspaceId} onChange={(e) => setInstallWorkspaceId(e.target.value)}>
+                    <select value={installWorkspaceId} onChange={(e) => { installWorkspaceIdRef.current = e.target.value; setInstallWorkspaceId(e.target.value); }}>
                       {workspaces.map((ws) => (
                         <option key={ws.workspace.id} value={ws.workspace.id}>
                           {ws.workspace.name}
