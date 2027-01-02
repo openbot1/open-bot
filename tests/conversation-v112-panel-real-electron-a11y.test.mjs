@@ -275,7 +275,7 @@ test.after(async () => {
 
 test('Conversation v1.12 exposes loading/empty statuses, an error alert, and a named region in Chromium AX', { skip: !hasDisplay }, async () => {
   await mountScenario('loading');
-  await waitFor('document.querySelector(".conv-v112-panel[role=status]")?.textContent.trim().length > 0', 10_000, 'loading status DOM');
+  await waitFor('document.querySelector(".conv-v112-panel-shell [role=status]")?.textContent.trim().length > 0', 10_000, 'loading status DOM');
   let nodes = await axNodes();
   let statuses = nodesWithRole(nodes, 'status');
   assert.equal(statuses.length, 1, 'loading state has one status node in Chromium AX');
@@ -315,7 +315,7 @@ test('Conversation v1.12 exposes loading/empty statuses, an error alert, and a n
   await captureEvidence('error');
 
   await mountScenario('empty');
-  await waitFor('document.querySelector(".conv-v112-panel[role=status]")?.textContent.trim().length > 0', 10_000, 'empty status DOM');
+  await waitFor('document.querySelector(".conv-v112-panel-shell [role=status]")?.textContent.trim().length > 0', 10_000, 'empty status DOM');
   nodes = await axNodes();
   statuses = nodesWithRole(nodes, 'status');
   assert.equal(statuses.length, 1, 'empty state has one status node in Chromium AX');
