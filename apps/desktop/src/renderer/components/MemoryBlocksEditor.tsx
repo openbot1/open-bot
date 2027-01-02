@@ -226,7 +226,14 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
   };
 
   useEffect(() => {
-    if (selected) void loadHistory(selected);
+    if (selected) {
+      void loadHistory(selected);
+    } else {
+      historyLoadGenerationRef.current += 1;
+      setHistory([]);
+      setHistoryLoading(false);
+      setHistoryAvailable(true);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id]);
 
