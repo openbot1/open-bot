@@ -52,6 +52,7 @@ test('Memory Letta save, append and delete serialize per bot/block to avoid stal
     const body = source.slice(start, source.indexOf(endMarker, start));
     assert.ok(body.includes('beginBlockMutation(block.id, targetBotId)'));
     assert.ok(body.includes('finish();'));
+    if (startMarker === 'const append = async') assert.ok(body.includes('await load(targetBotId);'));
   }
   assert.ok(source.includes('blockMutationInFlightRef.current.clear();'));
 });
