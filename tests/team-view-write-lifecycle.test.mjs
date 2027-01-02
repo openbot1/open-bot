@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(
+  new URL('../apps/desktop/src/renderer/components/TeamView.tsx', import.meta.url),
+  'utf8',
+);
+
+test('TeamConfig snapshot writes are serialized and only apply while mounted', () => {
+  for (const marker of [
+    'const teamMutationInFlightRef = useRef(false);',
+    'const beginTeamMutation = (): boolean => {',
+    'if (!beginTeamMutation()) return;',
+    'if (!actionMountedRef.current) return;',
+    'finishTeamMutation();',
+  ]) assert.ok(source.includes(marker), 'missing Team snapshot guard: ' + marker);
+});
+
+test('Workspace and service-account create/delete writes are guarded after unmount', () => {
+  for (const marker of [
+    "const isCurrent = beginAction('workspace-save');",
+    "const isCurrent = beginAction('service-account-create');",
+    "const isCurrent = beginAction('service-account-delete:' + account.id);",
+    'if (!isCurrent()) return;',
+    'if (isCurrent()) setBusy(null);',
+  ]) assert.ok(source.includes(marker), 'missing Team auxiliary action guard: ' + marker);
+});
+
+test('Team write generations are invalidated on unmount', () => {
+  assert.match(source, /actionMountedRef\.current = true;\s*return \(\) => \{\s*actionMountedRef\.current = false;\s*teamMutationInFlightRef\.current = false;\s*for \(const key of Object\.keys\(actionGenerationRef\.current\)\)/);
+});
