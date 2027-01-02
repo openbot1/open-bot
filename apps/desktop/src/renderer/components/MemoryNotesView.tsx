@@ -304,7 +304,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   const doRestore = async (id: string) => {
     const targetBotId = botIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginAction(`restore:${id}`, targetBotId, id === selectedIdRef.current ? id : undefined);
+    const isCurrent = beginAction(`restore:${id}`, targetBotId);
     setError('');
     try {
       await window.openBot.restoreMemoryNote({ botId: targetBotId, noteId: id });
