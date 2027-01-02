@@ -43,6 +43,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const mountedRef = useRef(false);
   const loadGenerationRef = useRef(0);
   const mutationGenerationRef = useRef<Record<string, number>>({});
+  const blockMutationInFlightRef = useRef<Set<string>>(new Set());
   activeBotIdRef.current = activeBot?.id ?? null;
   const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;
   const beginMutation = (key: string, targetBotId: string) => {
@@ -55,6 +56,13 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       mutationGenerationRef.current[key] = (mutationGenerationRef.current[key] ?? 0) + 1;
     }
   };
+  const beginBlockMutation = (blockId: string, targetBotId: string) => {
+    const lockKey = `${targetBotId}:${blockId}`;
+    if (!isActiveBot(targetBotId) || blockMutationInFlightRef.current.has(lockKey)) return null;
+    blockMutationInFlightRef.current.add(lockKey);
+    const isCurrent = beginMutation(`block:${blockId}`, targetBotId);
+    return { isCurrent, finish: () => blockMutationInFlightRef.current.delete(lockKey) };
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -62,6 +70,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       mountedRef.current = false;
       loadGenerationRef.current += 1;
       invalidateMutations();
+      blockMutationInFlightRef.current.clear();
     };
   }, []);
 
@@ -95,6 +104,7 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
 
   useEffect(() => {
     invalidateMutations();
+    blockMutationInFlightRef.current.clear();
     setEditingId('');
     setConfirmDeleteId('');
     setShareTargetId('');
@@ -143,7 +153,9 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const saveEdit = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`edit:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const limit = Number(editCharLimit);
@@ -160,13 +172,18 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`delete:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const res = await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
@@ -181,13 +198,16 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.deleteError')));
     } finally {
       if (isCurrent()) setConfirmDeleteId('');
+      finish();
     }
   };
 
   const toggleAttach = async (block: MemoryBlockView, attached: boolean) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`attach:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const updated = attached
@@ -198,13 +218,18 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNotice(attached ? t('memoryBlock.detachedMsg') : t('memoryBlock.attachedMsg'));
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
   const share = async (block: MemoryBlockView, all: boolean) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`share:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       if (all) {
@@ -224,16 +249,21 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       }
       if (!isCurrent()) return;
       setNotice(t('memoryBlock.sharedMsg'));
-      void load(targetBotId);
+      await load(targetBotId);
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
   const toggleReadOnly = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`readonly:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const updated = await window.openBot.setMemoryBlockReadOnly({
@@ -246,6 +276,9 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
