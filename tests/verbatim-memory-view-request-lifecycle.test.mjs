@@ -41,8 +41,8 @@ test('Verbatim delete/backfill/consolidate/dedup and export completions are moun
 });
 
 test('Verbatim invalidates all outstanding requests on unmount and resets bot-specific state', () => {
-  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;/);
-  assert.match(source, /searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;\s*setSearchResult\(null\);/);
+  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*invalidateMutations\(\);\s*exportGenerationRef\.current \+= 1;/);
+  assert.match(source, /searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*invalidateMutations\(\);\s*exportGenerationRef\.current \+= 1;\s*setSearchResult\(null\);/);
 });
 
 test('Verbatim list load uses committed filter arguments and is not invalidated by editing unapplied filter inputs', () => {
