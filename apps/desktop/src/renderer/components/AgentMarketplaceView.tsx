@@ -51,6 +51,16 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   const previewCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewOpenerRef = useRef<HTMLElement | null>(null);
   const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useLayoutEffect(() => {
@@ -123,6 +133,9 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, [preview]);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     // Keep the loaded view mounted during refreshes so live regions stay
     // in the DOM when operation feedback is updated.
     if (!hasLoadedRef.current) setLoading(true);
@@ -132,21 +145,27 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         window.openBot.listTemplates(),
         window.openBot.listMarketplace(),
       ]);
+      if (!isCurrent()) return;
       setTemplates(tpls);
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
       hasLoadedRef.current = true;
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (isCurrent()) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
     // Load once on mount; bots are passed in as props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
   }, []);
 
   const useTemplate = async (tpl: AgentTemplateLike) => {
