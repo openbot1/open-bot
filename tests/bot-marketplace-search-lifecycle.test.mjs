@@ -10,6 +10,8 @@ const source = readFileSync(
 test('Bot Marketplace search applies only the latest mounted query/category/sort result', () => {
   for (const marker of [
     'const searchGenerationRef = useRef(0);',
+    'const searchInputKeyRef = useRef(searchInputKey);',
+    'searchInputKeyRef.current === targetSearchInputKey',
     'const requestId = ++searchGenerationRef.current;',
     'const isCurrent = () => mountedRef.current && searchGenerationRef.current === requestId;',
     'if (!isCurrent()) return;',
