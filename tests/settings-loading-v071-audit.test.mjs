@@ -146,7 +146,7 @@ test('audit (2): GroupView loads have the full first-load pattern', () => {
   assert.match(src, /const groupsLoadedOnce = useRef\(false\)/, 'groups LoadedOnce ref');
   assert.match(src, /const \[messagesLoading, setMessagesLoading\] = useState\(false\)/, 'messages loading flag');
   assert.match(src, /const \[loadError, setLoadError\] = useState\(''\)/, 'dedicated load error, separate from the action error');
-  assert.match(src, /if \(showLoading\) setGroupsLoading\(false\);/, 'groups finally always clears the flag');
+  assert.match(src, /if \(showLoading && isCurrent\(\)\) setGroupsLoading\(false\);/, 'groups finally always clears the flag');
   assert.match(src, /setMessagesLoading\(false\);/, 'messages finally always clears the flag');
   assert.match(src, /groupsLoadedOnce\.current = true;/, 'ref set on a successful groups load');
   assert.match(src, /data-testid="groups-loading"/, 'groups loading line has a test id');

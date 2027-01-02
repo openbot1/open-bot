@@ -84,13 +84,33 @@ export default function GroupView({ bots, onBack }: Props) {
   // Shows a warning line + a Dismiss button; the line goes away when
   // the bot runs again or the user dismisses it.
   const [interrupted, setInterrupted] = useState<GroupBotInterruptedView[]>([]);
+  const mountedRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+  const groupsLoadGenerationRef = useRef(0);
+  const messagesLoadGenerationRef = useRef(0);
+  const statusLoadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      groupsLoadGenerationRef.current += 1;
+      messagesLoadGenerationRef.current += 1;
+      statusLoadGenerationRef.current += 1;
+    };
+  }, []);
+
   const loadStatus = useCallback(async (groupId: string) => {
+    const requestId = ++statusLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedIdRef.current === groupId && statusLoadGenerationRef.current === requestId;
     const api = window.openBot as unknown as {
       getGroupBotStatus?: (payload: { groupId: string }) => Promise<{ running: GroupBotStatusView[]; interrupted?: GroupBotInterruptedView[] }>;
     };
     if (typeof api.getGroupBotStatus !== 'function') return;
     try {
       const res = await api.getGroupBotStatus({ groupId });
+      if (!isCurrent()) return;
       if (Array.isArray(res?.running)) setStatuses(res.running);
       if (Array.isArray(res?.interrupted)) setInterrupted(res.interrupted);
     } catch {
@@ -106,7 +126,9 @@ export default function GroupView({ bots, onBack }: Props) {
       if (typeof api.dismissGroupBotInterrupted !== 'function') return;
       try {
         await api.dismissGroupBotInterrupted({ groupId, botId });
-        setInterrupted((prev) => prev.filter((e) => e.botId !== botId));
+        if (mountedRef.current && selectedIdRef.current === groupId) {
+          setInterrupted((prev) => prev.filter((e) => e.botId !== botId));
+        }
       } catch {
         // A failed dismiss leaves the line in place; the next poll retries.
       }
@@ -116,18 +138,24 @@ export default function GroupView({ bots, onBack }: Props) {
 
   useEffect(() => {
     if (!selectedId) {
+      statusLoadGenerationRef.current += 1;
       setStatuses([]);
       setInterrupted([]);
       return undefined;
     }
     void loadStatus(selectedId);
     const timer = window.setInterval(() => void loadStatus(selectedId), 2000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      statusLoadGenerationRef.current += 1;
+    };
   }, [selectedId, loadStatus]);
 
   const loadGroups = useCallback(async () => {
+    const requestId = ++groupsLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && groupsLoadGenerationRef.current === requestId;
     const showLoading = !groupsLoadedOnce.current;
-    if (showLoading) {
+    if (showLoading && isCurrent()) {
       setGroupsLoading(true);
       setLoadError('');
     }
@@ -136,29 +164,34 @@ export default function GroupView({ bots, onBack }: Props) {
       // Defensive: a non-array payload (e.g. a raw RPC envelope) must
       // never white-screen the app — show the load error instead.
       if (!Array.isArray(list)) throw new Error('group list is not an array');
+      if (!isCurrent()) return;
       setGroups(list);
       setLoadError('');
       groupsLoadedOnce.current = true;
-      if (list.length > 0 && !selectedId) setSelectedId(list[0].id);
+      if (list.length > 0 && !selectedIdRef.current) setSelectedId(list[0].id);
     } catch {
-      setLoadError(t('group.loadError'));
+      if (isCurrent()) setLoadError(t('group.loadError'));
     } finally {
-      if (showLoading) setGroupsLoading(false);
+      if (showLoading && isCurrent()) setGroupsLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   const loadMessages = useCallback(
     async (groupId: string) => {
+      const requestId = ++messagesLoadGenerationRef.current;
+      const isCurrent = () => mountedRef.current && selectedIdRef.current === groupId && messagesLoadGenerationRef.current === requestId;
+      if (!isCurrent()) return;
       setMessagesLoading(true);
       try {
         const list = await window.openBot.listGroupMessages({ groupId, limit: 100 });
         if (!Array.isArray(list)) throw new Error('group messages are not an array');
+        if (!isCurrent()) return;
         setMessages(list);
         setLoadError('');
       } catch {
-        setLoadError(t('group.loadError'));
+        if (isCurrent()) setLoadError(t('group.loadError'));
       } finally {
-        setMessagesLoading(false);
+        if (isCurrent()) setMessagesLoading(false);
       }
     },
     [t],
@@ -176,7 +209,11 @@ export default function GroupView({ bots, onBack }: Props) {
 
   useEffect(() => {
     if (selectedId) void loadMessages(selectedId);
-    else setMessages([]);
+    else {
+      messagesLoadGenerationRef.current += 1;
+      setMessages([]);
+      setMessagesLoading(false);
+    }
   }, [selectedId, loadMessages]);
 
   // v0.94c: lazily load thumbnails for messages with images — each
@@ -196,9 +233,11 @@ export default function GroupView({ bots, onBack }: Props) {
           setThumbMissing((prev) => ({ ...prev, [att.id]: true }));
           continue;
         }
+        const isCurrent = () => mountedRef.current && selectedIdRef.current === selectedId;
         void api
           .getGroupAttachment({ groupId: selectedId, messageId: m.id, attachmentId: att.id })
           .then((res) => {
+            if (!isCurrent()) return;
             const a = res?.attachment;
             if (a?.data) {
               setThumbUrls((prev) => ({ ...prev, [att.id]: `data:${a.mimeType};base64,${a.data}` }));
@@ -207,7 +246,7 @@ export default function GroupView({ bots, onBack }: Props) {
             }
           })
           .catch(() => {
-            setThumbMissing((prev) => ({ ...prev, [att.id]: true }));
+            if (isCurrent()) setThumbMissing((prev) => ({ ...prev, [att.id]: true }));
           })
           .finally(() => {
             thumbLoading.current.delete(att.id);
