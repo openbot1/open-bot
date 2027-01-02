@@ -68,8 +68,18 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   const loadGenerationRef = useRef(0);
   const recallGenerationRef = useRef(0);
   const timelineGenerationRef = useRef(0);
-  const actionGenerationRef = useRef(0);
+  const actionGenerationRef = useRef<Record<string, number>>({});
   const searchingRef = useRef(searching);
+  const beginAction = (key: string, targetBotId: string) => {
+    const requestId = (actionGenerationRef.current[key] ?? 0) + 1;
+    actionGenerationRef.current[key] = requestId;
+    return () => mountedRef.current && activeBotIdRef.current === targetBotId && actionGenerationRef.current[key] === requestId;
+  };
+  const invalidateActions = () => {
+    for (const key of Object.keys(actionGenerationRef.current)) {
+      actionGenerationRef.current[key] = (actionGenerationRef.current[key] ?? 0) + 1;
+    }
+  };
   activeBotIdRef.current = activeBot?.id ?? null;
   recallQueryRef.current = recallQuery;
   recallAsOfRef.current = recallAsOf;
@@ -83,7 +93,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       loadGenerationRef.current += 1;
       recallGenerationRef.current += 1;
       timelineGenerationRef.current += 1;
-      actionGenerationRef.current += 1;
+      invalidateActions();
     };
   }, []);
 
@@ -121,7 +131,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   useEffect(() => {
     recallGenerationRef.current += 1;
     timelineGenerationRef.current += 1;
-    actionGenerationRef.current += 1;
+    invalidateActions();
     searchingRef.current = '';
     setSearching('');
     setRecallHits([]);
@@ -202,9 +212,9 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
   const decideQuarantine = async (id: string, approve: boolean) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++actionGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && actionGenerationRef.current === requestId;
-    searchingRef.current = `quarantine-${id}`;
+    const statusKey = `quarantine-${id}`;
+    const isCurrent = beginAction(`quarantine:${id}`, targetBotId);
+    searchingRef.current = statusKey;
     setSearching(`quarantine-${id}`);
     setError('');
     try {
@@ -215,7 +225,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
     } catch (err) {
       if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      if (isCurrent()) {
+      if (isCurrent() && searchingRef.current === statusKey) {
         searchingRef.current = '';
         setSearching('');
       }
@@ -230,9 +240,9 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
       setError(t('memoryV10.rollbackInvalidVersion'));
       return;
     }
-    const requestId = ++actionGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && actionGenerationRef.current === requestId;
-    searchingRef.current = `rollback-${blockId}`;
+    const statusKey = `rollback-${blockId}`;
+    const isCurrent = beginAction(`rollback:${blockId}`, targetBotId);
+    searchingRef.current = statusKey;
     setSearching(`rollback-${blockId}`);
     setError('');
     try {
@@ -245,7 +255,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
     } catch (err) {
       if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      if (isCurrent()) {
+      if (isCurrent() && searchingRef.current === statusKey) {
         searchingRef.current = '';
         setSearching('');
       }
