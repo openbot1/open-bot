@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test('MCP Apps v11 panel toggle exposes its accessible controlled region', () => {
-  assert.ok(source.includes("import { useCallback, useEffect, useId, useState } from 'react'"));
+  assert.ok(source.includes("import { useCallback, useEffect, useId, useRef, useState } from 'react'"));
   assert.ok(source.includes('const v11PanelRegionId = useId();'));
   assert.ok(source.includes('aria-expanded={showV11Panel}'));
   assert.ok(source.includes('aria-controls={v11PanelRegionId}'));
