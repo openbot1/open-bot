@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -66,6 +66,17 @@ export default function McpTasksView({ onBack }: Props) {
   const [now, setNow] = useState(() => Date.now());
   // Keep the live-region node mounted before its message is populated.
   const [statusMessage, setStatusMessage] = useState('');
+  const mountedRef = useRef(false);
+  const refreshRequestRef = useRef(0);
+  const cancelInFlightRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      refreshRequestRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     setStatusMessage(
@@ -74,16 +85,24 @@ export default function McpTasksView({ onBack }: Props) {
   }, [loading, tasks.length, t]);
 
   const refresh = useCallback(async () => {
+    const requestId = ++refreshRequestRef.current;
+    const isCurrent = () => mountedRef.current && refreshRequestRef.current === requestId;
+
     if (typeof window.openBot.listMcpTasks !== 'function') {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
       return;
     }
     try {
-      setTasks(await window.openBot.listMcpTasks());
+      const next = await window.openBot.listMcpTasks();
+      if (!isCurrent()) return;
+      if (!Array.isArray(next)) throw new Error('MCP task list is not an array');
+      setTasks(next);
+      setError('');
     } catch (err) {
+      if (!isCurrent()) return;
       setError(t('mcpTasks.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [t]);
 
@@ -93,7 +112,14 @@ export default function McpTasksView({ onBack }: Props) {
 
   useEffect(() => {
     if (typeof window.openBot.onMcpTasksChanged !== 'function') return undefined;
-    return window.openBot.onMcpTasksChanged((next) => setTasks(next));
+    return window.openBot.onMcpTasksChanged((next) => {
+      if (!mountedRef.current) return;
+      // A pushed snapshot is newer than any list read already in flight.
+      refreshRequestRef.current += 1;
+      setTasks(next);
+      setError('');
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {
@@ -106,16 +132,22 @@ export default function McpTasksView({ onBack }: Props) {
   }, [tasks, refresh]);
 
   const cancelTask = async (task: McpTaskViewLike) => {
-    if (typeof window.openBot.cancelMcpTask !== 'function') return;
+    // Serialize cancellation globally: one operation owns the busy state
+    // until it settles, so concurrent row actions cannot hide one another.
+    if (cancelInFlightRef.current || typeof window.openBot.cancelMcpTask !== 'function') return;
+    cancelInFlightRef.current = true;
     setBusyKey(task.key);
     setError('');
     try {
       await window.openBot.cancelMcpTask(task.workspaceDir, task.key);
-      await refresh();
+      if (mountedRef.current) await refresh();
     } catch (err) {
-      setError(t('mcpTasks.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
+      if (mountedRef.current) {
+        setError(t('mcpTasks.cancelFailed', { message: String(redactToolEventValue((err as Error).message)) }));
+      }
     } finally {
-      setBusyKey(null);
+      cancelInFlightRef.current = false;
+      if (mountedRef.current) setBusyKey(null);
     }
   };
 
@@ -126,7 +158,7 @@ export default function McpTasksView({ onBack }: Props) {
         <button className="btn secondary" onClick={onBack}>{t('mcp.back')}</button>
       </div>
       <div className="row" style={{ gap: 8, marginBottom: 12 }}>
-        <button className="btn secondary" onClick={() => void refresh()} disabled={loading}>
+        <button className="btn secondary" data-testid="mcp-tasks-refresh" onClick={() => void refresh()} disabled={loading}>
           {loading ? t('mcpTasks.loading') : t('mcpTasks.refresh')}
         </button>
         <span style={{ color: 'var(--text-dim)' }}>{t('mcpTasks.count', { count: String(tasks.length) })}</span>
@@ -227,8 +259,9 @@ export default function McpTasksView({ onBack }: Props) {
                 <div className="row" style={{ marginTop: 8 }}>
                   <button
                     className="btn secondary"
+                    data-testid={`mcp-task-cancel-${task.key}`}
                     onClick={() => void cancelTask(task)}
-                    disabled={busyKey === task.key}
+                    disabled={busyKey !== null}
                   >
                     {t('mcpTasks.cancel')}
                   </button>
