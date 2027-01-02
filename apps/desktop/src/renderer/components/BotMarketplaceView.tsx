@@ -153,13 +153,13 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
     try {
       const bot = await callOpenBot<BotConfigLike>('marketplace-v2:install', 'installMarketplaceV2', entry.id);
       if (!bot) throw new Error(t('botMarketplace.installError'));
-      setNotice(t('marketplace.installedOk', { name: entry.name }));
+      if (mountedRef.current) setNotice(t('marketplace.installedOk', { name: entry.name }));
       onBotInstalled(bot);
-      await search();
+      if (mountedRef.current) await search();
     } catch (err) {
-      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
+      if (mountedRef.current) setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
-      setInstallingId(null);
+      if (mountedRef.current) setInstallingId(null);
     }
   }
 
@@ -175,6 +175,7 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         stars,
       );
       if (!summary) throw new Error(t('botMarketplace.installError'));
+      if (!mountedRef.current) return;
       setEntries((prev) =>
         prev.map((e) =>
           e.id === entry.id ? { ...e, ratingAverage: summary.average, ratingCount: summary.count } : e,
@@ -182,9 +183,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
       );
       setNotice(t('botMarketplace.rateSaved'));
     } catch (err) {
-      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
+      if (mountedRef.current) setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
-      setRatingId(null);
+      if (mountedRef.current) setRatingId(null);
     }
   }
 
@@ -201,9 +202,9 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         'listMarketplaceEntryVersions',
         entry.id,
       );
-      if (versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
+      if (mountedRef.current && versions) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: versions }));
     } catch {
-      setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
+      if (mountedRef.current) setVersionsByEntry((prev) => ({ ...prev, [entry.id]: [] }));
     }
   }
 
@@ -219,13 +220,13 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         { entryId: entry.id, workspaceId: installWorkspaceId },
       );
       if (!result) throw new Error(t('botMarketplace.installError'));
-      setNotice(t('marketplace.installedOk', { name: entry.name }));
+      if (mountedRef.current) setNotice(t('marketplace.installedOk', { name: entry.name }));
       onBotInstalled(result.config);
-      await search();
+      if (mountedRef.current) await search();
     } catch (err) {
-      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
+      if (mountedRef.current) setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
-      setInstallingId(null);
+      if (mountedRef.current) setInstallingId(null);
     }
   }
 
@@ -242,12 +243,12 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
           onBotInstalled(bot);
         }
       }
-      setNotice(t('botMarketplace.collectionInstalled', { name: collection.name, count: installed }));
-      await search();
+      if (mountedRef.current) setNotice(t('botMarketplace.collectionInstalled', { name: collection.name, count: installed }));
+      if (mountedRef.current) await search();
     } catch (err) {
-      setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
+      if (mountedRef.current) setActionError(redactBotMarketplaceErrorMessage(err, t('botMarketplace.installError')));
     } finally {
-      setInstallingCollectionId(null);
+      if (mountedRef.current) setInstallingCollectionId(null);
     }
   }
 
