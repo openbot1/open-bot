@@ -58,3 +58,12 @@ test('Settings Vault and API multi-stage reads stop after a stale first stage', 
   const api = source.slice(apiStart, source.indexOf('\n  };', apiStart));
   assert.ok(api.indexOf('if (!isCurrent()) return;') < api.indexOf("'api:webhooks-list'"));
 });
+
+test('Settings nested Vault storage-status fallback is guarded after unmount/supersession', () => {
+  const start = source.indexOf('const loadVault = async');
+  const end = source.indexOf('\\n  };', start);
+  const body = source.slice(start, end);
+  assert.ok(body.includes('if (!isCurrent()) return;'));
+  assert.ok(body.includes('if (isCurrent()) setVaultStorageStatus(null);'));
+  assert.ok(body.indexOf('if (!isCurrent()) return;') < body.lastIndexOf("setVaultError('')"));
+});
