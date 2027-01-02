@@ -51,6 +51,16 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   const previewCloseRef = useRef<HTMLButtonElement | null>(null);
   const previewOpenerRef = useRef<HTMLElement | null>(null);
   const hasLoadedRef = useRef(false);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   // Treat the preview as a keyboard-contained modal and return focus to its opener.
   useLayoutEffect(() => {
@@ -123,6 +133,9 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   }, [preview]);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     // Keep the loaded view mounted during refreshes so live regions stay
     // in the DOM when operation feedback is updated.
     if (!hasLoadedRef.current) setLoading(true);
@@ -132,24 +145,31 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         window.openBot.listTemplates(),
         window.openBot.listMarketplace(),
       ]);
+      if (!isCurrent()) return;
       setTemplates(tpls);
       setPublished(pubs);
       if (bots.length > 0) setPublishBotId((prev) => prev || bots[0].id);
       hasLoadedRef.current = true;
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (isCurrent()) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
     // Load once on mount; bots are passed in as props.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
   }, []);
 
   const useTemplate = async (tpl: AgentTemplateLike) => {
+    if (!mountedRef.current) return;
     setBusyId(`tpl:${tpl.id}`);
     setError('');
     setNotice('');
@@ -160,28 +180,29 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         model: tpl.model ?? '',
         systemPrompt: tpl.systemPrompt,
       });
-      setNotice(t('marketplace.createdOk', { name: bot.name }));
       onBotInstalled(bot);
+      if (mountedRef.current) setNotice(t('marketplace.createdOk', { name: bot.name }));
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (mountedRef.current) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
   const install = async (entry: PublishedAgentLike) => {
+    if (!mountedRef.current) return;
     setBusyId(`pub:${entry.id}`);
     setError('');
     setNotice('');
     try {
       const bot = await window.openBot.installMarketplace(entry.id);
-      setNotice(t('marketplace.installedOk', { name: bot.name }));
-      await load();
+      if (mountedRef.current) setNotice(t('marketplace.installedOk', { name: bot.name }));
+      if (mountedRef.current) await load();
       onBotInstalled(bot);
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (mountedRef.current) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
@@ -195,22 +216,23 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
   };
 
   const doUninstall = async (entry: PublishedAgentLike) => {
+    if (!mountedRef.current) return;
     setBusyId(`pub:${entry.id}`);
     setError('');
     setNotice('');
     try {
       await window.openBot.uninstallMarketplace(entry.id);
-      await load();
+      if (mountedRef.current) await load();
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (mountedRef.current) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
   const publish = async () => {
     const bot = bots.find((b) => b.id === publishBotId);
-    if (!bot) return;
+    if (!mountedRef.current || !bot) return;
     setBusyId('publish');
     setError('');
     setNotice('');
@@ -218,13 +240,14 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
       const entry = await window.openBot.publishAgent(bot.id, {
         description: publishDescription.trim(),
       });
+      if (!mountedRef.current) return;
       setNotice(t('marketplace.publishOk', { name: entry.name }));
       setPublishDescription('');
       await load();
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
+      if (mountedRef.current) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('marketplace.loadError'))));
     } finally {
-      setBusyId(null);
+      if (mountedRef.current) setBusyId(null);
     }
   };
 
