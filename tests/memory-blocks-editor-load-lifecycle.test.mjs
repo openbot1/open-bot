@@ -29,3 +29,7 @@ test('Memory Blocks invalidates pending reads and resets selection on bot change
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*blocksLoadGenerationRef\.current \+= 1;\s*historyLoadGenerationRef\.current \+= 1;/);
   assert.match(source, /historyLoadGenerationRef\.current \+= 1;\s*selectedIdRef\.current = '';\s*setSelectedId\(''\);\s*setHistory\(\[\]\);\s*setHistoryLoading\(false\);\s*void loadBlocks\(activeBot\?\.id \?\? null\);/);
 });
+
+test('Memory Blocks clears stale history and loading when no block is selected', () => {
+  assert.match(source, /if \(selected\) \{\s*void loadHistory\(selected\);\s*\} else \{\s*historyLoadGenerationRef\.current \+= 1;\s*setHistory\(\[\]\);\s*setHistoryLoading\(false\);\s*setHistoryAvailable\(true\);/);
+});
