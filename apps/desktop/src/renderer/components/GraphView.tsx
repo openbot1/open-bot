@@ -54,13 +54,16 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const mountedRef = useRef(false);
+  const requestedBotIdRef = useRef<string | null>(botId);
   const loadGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  requestedBotIdRef.current = botId;
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || requestedBotIdRef.current !== id) return;
     const requestId = ++loadGenerationRef.current;
-    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
+    const isCurrent = () => mountedRef.current && requestedBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
       setFacts([]);
       setEntities([]);
