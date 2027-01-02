@@ -197,7 +197,7 @@ export default function AcpControlCenterView({
   const locale = useLocale();
   const [snapshot, setSnapshot] = useState<AcpControlSnapshot | null>(snapshotProp ?? null);
   const [discovered, setDiscovered] = useState<AcpControlDiscoveredView[]>([]);
-  const [loading, setLoading] = useState(!snapshotProp);
+  const [loading, setLoading] = useState(snapshotProp === undefined);
   const [discovering, setDiscovering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -243,7 +243,16 @@ export default function AcpControlCenterView({
   }, [t]);
 
   useEffect(() => {
-    if (!snapshotProp) void load();
+    if (snapshotProp !== undefined) {
+      // In embedded/preview hosts the prop is the authoritative snapshot.
+      // Invalidate any older IPC request before publishing the new value.
+      snapshotLoadGeneration.current += 1;
+      setSnapshot(snapshotProp);
+      setLoading(false);
+      setError(null);
+      return;
+    }
+    void load();
   }, [snapshotProp, load]);
 
   const beginAction = useCallback((agentId: string): boolean => {
