@@ -23,16 +23,38 @@ test('Memory Blocks independent operations have per-key completion ownership', (
     'const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;',
     'const beginMutation = (key: string, targetBotId: string) => {',
     "const isCurrent = beginMutation('create', targetBotId);",
-    'const isCurrent = beginMutation(`edit:${block.id}`, targetBotId);',
-    'const isCurrent = beginMutation(`delete:${block.id}`, targetBotId);',
-    'const isCurrent = beginMutation(`attach:${block.id}`, targetBotId);',
-    'const isCurrent = beginMutation(`share:${block.id}`, targetBotId);',
-    'const isCurrent = beginMutation(`readonly:${block.id}`, targetBotId);',
+
+
+
+
+
     "const isCurrent = beginMutation('export', targetBotId);",
     "const isCurrent = beginMutation('import', targetBotId);",
     "const isCurrent = beginMutation('consolidate', targetBotId);",
     'void load(targetBotId);',
   ]) assert.ok(source.includes(marker), 'missing Memory Blocks action guard: ' + marker);
+});
+
+test('Memory Blocks serialize edit, delete, attach, share and read-only writes per bot/block', () => {
+  assert.ok(source.includes('const blockMutationInFlightRef = useRef<Set<string>>(new Set());'));
+  assert.ok(source.includes('const beginBlockMutation = (blockId: string, targetBotId: string) => {'));
+  assert.ok(source.includes('const lockKey = `${targetBotId}:${blockId}`;'));
+  for (const [startMarker, endMarker] of [
+    ['const saveEdit = async', 'const remove = async'],
+    ['const remove = async', 'const toggleAttach = async'],
+    ['const toggleAttach = async', 'const share = async'],
+    ['const share = async', 'const toggleReadOnly = async'],
+    ['const toggleReadOnly = async', 'const exportAll = async'],
+  ]) {
+    const start = source.indexOf(startMarker);
+    const body = source.slice(start, source.indexOf(endMarker, start));
+    assert.ok(body.includes('beginBlockMutation(block.id, targetBotId)'));
+    assert.ok(body.includes('finish();'));
+  }
+  assert.ok(source.includes('blockMutationInFlightRef.current.clear();'));
+  const shareStart = source.indexOf('const share = async');
+  const shareEnd = source.indexOf('const toggleReadOnly', shareStart);
+  assert.ok(source.slice(shareStart, shareEnd).includes('await load(targetBotId);'));
 });
 
 test('Memory Blocks invalidates list and mutation work on unmount and bot switch', () => {
