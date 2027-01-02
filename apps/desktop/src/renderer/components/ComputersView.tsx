@@ -115,6 +115,7 @@ export default function ComputersView({ bots, onBack }: Props) {
   // v0.90c: scheduler queue + auto-shed opt-in + priority drafts.
   const [queue, setQueue] = useState<ComputerQueueView | null>(null);
   const [priorityInputs, setPriorityInputs] = useState<Record<string, string>>({});
+  const [workspaceLiveStatus, setWorkspaceLiveStatus] = useState('');
   // Guards overlapping polls (a slow IPC reply must not pile up).
   const listInFlight = useRef(false);
   const listInFlightRequestId = useRef<number | null>(null);
@@ -322,6 +323,14 @@ export default function ComputersView({ bots, onBack }: Props) {
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [loadProbe, loadComputers, loadQueue]);
+
+  // Keep the announcement node mounted from the first render; populate it
+  // after mount so assistive technology observes loading state transitions.
+  useEffect(() => {
+    setWorkspaceLiveStatus(
+      probeLoading ? t('computers.probing') : computersLoading ? t('computers.loading') : '',
+    );
+  }, [probeLoading, computersLoading, t]);
 
   const botsWithoutComputers = bots.filter((b) => !computers.some((c) => c.computer.botId === b.id));
 
@@ -532,6 +541,7 @@ export default function ComputersView({ bots, onBack }: Props) {
 
   return (
     <main className="computers-view" data-testid="computers-workspace" aria-labelledby="computers-workspace-heading">
+      <span className="computers-view__live-status" data-testid="computers-loading-announcement" role="status" aria-live="polite" aria-atomic="true">{workspaceLiveStatus}</span>
       <header className="computers-view__hero">
         <div className="computers-view__title-block">
           <h1 id="computers-workspace-heading">{t('computers.title')}</h1>
@@ -585,7 +595,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           </button>
         </div>
         {probeLoading ? (
-          <p className="computers-view__empty">{t('computers.probing')}</p>
+          <p className="computers-view__empty" aria-hidden="true">{t('computers.probing')}</p>
         ) : profile ? (
           <ComputerHostSummary profile={profile} stale={probeStale} />
         ) : null}
@@ -799,7 +809,7 @@ export default function ComputersView({ bots, onBack }: Props) {
           </div>
         </div>
         {computersLoading ? (
-          <p>{t('computers.loading')}</p>
+          <p aria-hidden="true">{t('computers.loading')}</p>
         ) : computers.length === 0 ? (
           <p>{t('computers.computersEmpty')}</p>
         ) : (

@@ -139,6 +139,39 @@ async function captureVisualEvidence(fileName) {
   fs.writeFileSync(path.join(directory, fileName), Buffer.from(result.data, 'base64'));
 }
 
+async function captureAccessibilityEvidence(fileName) {
+  if (process.env.UI_VISUAL_EVIDENCE !== '1') return;
+  await cdp.cdpCall('Accessibility.enable');
+  const result = await cdp.cdpCall('Accessibility.getFullAXTree');
+  const nodes = result.nodes ?? [];
+  const statuses = nodes.filter((node) => node.role?.value === 'status');
+  await cdp.cdpCall('DOM.enable');
+  const documentNode = await cdp.cdpCall('DOM.getDocument', { depth: 0, pierce: true });
+  const target = await cdp.cdpCall('DOM.querySelector', {
+    nodeId: documentNode.root.nodeId,
+    selector: '[data-testid="computers-loading-announcement"]',
+  });
+  assert.ok(target.nodeId, 'persistent Computers announcement element exists in the DOM');
+  const described = await cdp.cdpCall('DOM.describeNode', { nodeId: target.nodeId });
+  const announcementText = await evalJs('document.querySelector("[data-testid=\\\"computers-loading-announcement\\\"]")?.textContent.trim() ?? ""');
+  assert.ok(announcementText.length > 0, 'Computers live region contains a non-empty loading announcement during the host probe');
+  const statusNode = nodes.find((node) => node.backendDOMNodeId === described.node.backendNodeId);
+  assert.equal(statusNode?.role?.value, 'status', 'the persistent Computers announcement maps to an AX status node');
+  const property = (node, name) => node.properties?.find((item) => item.name === name)?.value?.value;
+  assert.equal(property(statusNode, 'live'), 'polite', 'persistent status node uses polite announcements');
+  assert.equal(property(statusNode, 'atomic'), true, 'persistent status node is atomic');
+  const directory = path.join(REPO, 'artifacts', 'ui-acceptance');
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, fileName), JSON.stringify({
+    revision: process.env.OPENBOT_EVIDENCE_HEAD_SHA ?? null,
+    runtime: 'real Electron / Chromium DevTools Protocol',
+    statusNodeCount: statuses.length,
+    announcementText,
+    statusNode,
+    nodes,
+  }, null, 2) + '\n');
+}
+
 async function quitApp() {
   if (ws) {
     try { ws.close(); } catch { /* already closed */ }
@@ -186,9 +219,14 @@ test('real Electron Computers route renders host resources and responsive access
     true,
     'open Computers from the production sidebar route',
   );
-  await waitFor('!!document.querySelector("[data-testid=\\"computer-host-summary\\"]")'
-    + ' && !!document.querySelector("[data-testid=\\"computer-host-cpu\\"]")'
-    + ' && !!document.querySelector("[data-testid=\\"computer-host-memory\\"]")',
+  // Capture the live announcement while the real host probe is pending,
+  // rather than after the workspace settles and the status becomes empty.
+  await waitFor('(() => { const node = document.querySelector("[data-testid=\\\"computers-loading-announcement\\\"]"); return !!node && !!node.textContent.trim(); })()',
+    15_000, 'non-empty Computers loading announcement');
+  await captureAccessibilityEvidence('computer-host-summary-ax-tree.json');
+  await waitFor('!!document.querySelector("[data-testid=\\\"computer-host-summary\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"computer-host-cpu\\\"]")'
+    + ' && !!document.querySelector("[data-testid=\\\"computer-host-memory\\\"]")',
   45_000, 'real host probe and CPU/RAM metric columns');
 
   const workspace = await evalJs('(() => {'
@@ -228,6 +266,7 @@ test('real Electron Computers route renders host resources and responsive access
   assert.equal(workspace.legacyCardMarkupAbsent, true, 'rejected repeated dashboard-card markup is absent');
   assert.equal(workspace.tableRegionsNamed, true, 'wide tables remain named and keyboard focusable');
   assert.equal(workspace.rootFits, true, 'desktop workspace has no horizontal overflow');
+
 
   const semantics = await evalJs('(() => {'
     + 'const root = document.querySelector("[data-testid=\\"computer-host-summary\\"]");'
