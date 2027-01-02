@@ -9,7 +9,7 @@ const source = readFileSync(
 
 test('conversation v1.12 loading and empty states expose polite status semantics', () => {
   assert.ok(source.includes('role="status" aria-live="polite" aria-atomic="true"'));
-  assert.ok(source.includes("{loading ? t('convV112.loading') : ''}"));
+  assert.ok(source.includes("{loading ? t('convV112.loading') : loadError ? '' : !state ? t('convV112.empty') : ''}"));
   assert.ok(!source.includes('role="status"><p>'), 'conditional branches must not mount or unmount live regions');
 });
 
