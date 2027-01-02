@@ -87,7 +87,16 @@ export default function FleetV6View({ overview: overviewProp }: { overview?: Fle
   }, [load, overviewProp]);
 
   if (loading) return <p>{t('marketplace.loading')}</p>;
-  if (error) return <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>;
+  if (error) {
+    return (
+      <div className="fleet-v6">
+        <p className="error" style={{ color: '#c00' }} role="alert" aria-live="assertive" aria-atomic="true">{error}</p>
+        <button type="button" data-testid="fleet-v6-retry" onClick={() => void load()}>
+          {t('fleetV6.refresh')}
+        </button>
+      </div>
+    );
+  }
   if (!overview) return <p>{t('fleetV6.noBots')}</p>;
 
   const { totals } = overview;
