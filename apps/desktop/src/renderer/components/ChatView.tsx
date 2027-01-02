@@ -1885,7 +1885,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
                 </button>
                 <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-summarize"
-                  onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  onClick={() => { onInputChange(t('workspace.starterPromptSummarize')); textareaRef.current?.focus(); }}>
                   <span className="chat-starter-prompt-index" aria-hidden="true">03 / SUMMARY</span>
                   <span className="chat-starter-prompt-copy">{t('workspace.starterPromptSummarize')}</span>
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
