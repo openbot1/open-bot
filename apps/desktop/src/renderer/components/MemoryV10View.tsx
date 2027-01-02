@@ -126,9 +126,9 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
     setSearching('');
     setRecallHits([]);
     setTimeline([]);
-    void load(botId);
+    void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botId]);
+  }, [activeBot?.id]);
 
   useEffect(() => {
     recallGenerationRef.current += 1;
@@ -269,7 +269,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
             ))}
           </select>
         </label>
-        <button type="button" data-testid="memory-v10-refresh" onClick={() => void load(botId)}>
+        <button type="button" data-testid="memory-v10-refresh" onClick={() => void load(activeBot?.id ?? null)}>
           {t('memoryV10.refresh')}
         </button>
       </div>
