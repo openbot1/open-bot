@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTeamV109, TeamV109Summary } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -71,6 +71,9 @@ export default function AgentTeamsView({ onBack }: Props) {
   const [teams, setTeams] = useState<TeamV109Summary[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<AgentTeamV109 | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const detailRequestRef = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -102,22 +105,38 @@ export default function AgentTeamsView({ onBack }: Props) {
   }, [load]);
 
   useEffect(() => {
+    const requestId = ++detailRequestRef.current;
+    const isCurrent = () => detailRequestRef.current === requestId;
     if (!selectedId) {
       setDetail(null);
-      return;
+      setDetailError(null);
+      setDetailLoading(false);
+      return () => {
+        detailRequestRef.current += 1;
+      };
     }
-    let cancelled = false;
+
+    setDetail(null);
+    setDetailError(null);
+    setDetailLoading(true);
     void callOpenBot<AgentTeamV109>(
       'agent-teams-v109:status',
       'agentTeamsV109Status',
       selectedId,
-    ).then((d) => {
-      if (!cancelled) setDetail(d);
+    ).then((value) => {
+      if (!isCurrent()) return;
+      if (value) setDetail(value);
+      else setDetailError(t('teamsV109.loadError'));
+    }).catch(() => {
+      if (isCurrent()) setDetailError(t('teamsV109.loadError'));
+    }).finally(() => {
+      if (isCurrent()) setDetailLoading(false);
     });
+
     return () => {
-      cancelled = true;
+      detailRequestRef.current += 1;
     };
-  }, [selectedId, teams]);
+  }, [selectedId, teams, t]);
 
   const selected = teams.find((s) => s.id === selectedId) ?? null;
   const teammateName = (id?: string): string => {
@@ -129,6 +148,9 @@ export default function AgentTeamsView({ onBack }: Props) {
 
   return (
     <div>
+      <span style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} role="status" aria-live="polite" aria-atomic="true">
+        {loading || detailLoading ? t('teamsV109.loading') : ''}
+      </span>
       <button type="button" onClick={onBack}>
         {t('teamsV109.back')}
       </button>
@@ -139,7 +161,7 @@ export default function AgentTeamsView({ onBack }: Props) {
       {loading ? (
         <p>{t('teamsV109.loading')}</p>
       ) : error ? (
-        <p>{error}</p>
+        <p role="alert" aria-live="assertive">{error}</p>
       ) : teams.length === 0 ? (
         <div>
           <p>{t('teamsV109.empty')}</p>
@@ -170,7 +192,11 @@ export default function AgentTeamsView({ onBack }: Props) {
                 {t('teamsV109.status')}: {selected.status} —{' '}
                 {t('teamsV109.tasksDone', { done: selected.tasksDone, total: selected.tasksTotal })}
               </p>
-              {!detail ? (
+              {detailLoading ? (
+                <p>{t('teamsV109.loading')}</p>
+              ) : detailError ? (
+                <p role="alert" aria-live="assertive">{detailError}</p>
+              ) : !detail ? (
                 <p>{t('teamsV109.loading')}</p>
               ) : (
                 <div>
