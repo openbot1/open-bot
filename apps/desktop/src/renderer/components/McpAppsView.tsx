@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { McpAppFullViewLike, McpAppViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { safeMcpAppsErrorMessage } from './mcpAppsErrorRedaction';
@@ -28,6 +28,8 @@ export default function McpAppsView({ onBack }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const refreshRequestIdRef = useRef(0);
+  const mountedRef = useRef(false);
   // v1.05: the user confirmed running this app after reading the security
   // review (only meaningful for apps that need confirmation — tool-result has no
   // review yet). Sample/manual apps run immediately, no confirmation needed.
@@ -38,27 +40,43 @@ export default function McpAppsView({ onBack }: Props) {
   const [showV11Panel, setShowV11Panel] = useState(false);
 
   const refresh = useCallback(async () => {
+    const requestId = ++refreshRequestIdRef.current;
+    const isCurrent = () => mountedRef.current && refreshRequestIdRef.current === requestId;
+    setLoading(true);
+    setError('');
     if (typeof window.openBot.listMcpApps !== 'function') {
-      setLoading(false);
-      setError(t('mcpApps.openFailed', { message: 'listMcpApps' }));
+      if (isCurrent()) {
+        setApps([]);
+        setError(t('mcpApps.openFailed', { message: 'listMcpApps' }));
+        setLoading(false);
+      }
       return;
     }
     try {
-      setApps(await window.openBot.listMcpApps());
+      const nextApps = await window.openBot.listMcpApps();
+      if (!isCurrent()) return;
+      setApps(nextApps);
     } catch (err) {
-      setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
+      if (isCurrent()) setError(t('mcpApps.openFailed', { message: safeMcpAppsErrorMessage(err) }));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void refresh();
+    return () => {
+      mountedRef.current = false;
+      refreshRequestIdRef.current += 1;
+    };
   }, [refresh]);
 
   useEffect(() => {
     if (typeof window.openBot.onMcpAppsChanged !== 'function') return undefined;
     return window.openBot.onMcpAppsChanged((next) => {
+      // A pushed update is newer than any list request already in flight.
+      refreshRequestIdRef.current += 1;
       setApps(next);
       setSelectedId((current) =>
         current !== null && next.some((a) => a.id === current) ? current : null,
@@ -158,7 +176,7 @@ export default function McpAppsView({ onBack }: Props) {
       </div>
       {error !== '' && <p className="error" role="alert" aria-live="assertive" aria-atomic="true" data-testid="mcp-apps-error">{error}</p>}
       {loading ? (
-        <p className="empty">{t('mcpApps.loading')}</p>
+        <p className="empty" role="status" aria-live="polite">{t('mcpApps.loading')}</p>
       ) : apps.length === 0 ? (
         <p className="empty">
           {t('mcpApps.empty')}
