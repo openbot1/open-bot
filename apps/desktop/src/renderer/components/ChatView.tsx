@@ -1879,7 +1879,7 @@ export default function ChatView({ bot, messages, status, toolEvents, onSend, on
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
                 </button>
                 <button type="button" className="chat-starter-prompt" data-testid="chat-starter-prompt-review"
-                  onClick={() => { onInputChange(t('workspace.starterPromptReview')); requestAnimationFrame(() => textareaRef.current?.focus()); }}>
+                  onClick={() => { onInputChange(t('workspace.starterPromptReview')); textareaRef.current?.focus(); }}>
                   <span className="chat-starter-prompt-index" aria-hidden="true">02 / REVIEW</span>
                   <span className="chat-starter-prompt-copy">{t('workspace.starterPromptReview')}</span>
                   <span className="chat-starter-prompt-arrow" aria-hidden="true">↗</span>
