@@ -62,6 +62,8 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   const conflictsGenerationRef = useRef(0);
   const searchGenerationRef = useRef(0);
   const historyGenerationRef = useRef(0);
+  const resolveGenerationRef = useRef(0);
+  const restoreGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
   activeBotIdRef.current = activeBot?.id ?? null;
@@ -75,6 +77,8 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
       conflictsGenerationRef.current += 1;
       searchGenerationRef.current += 1;
       historyGenerationRef.current += 1;
+      resolveGenerationRef.current += 1;
+      restoreGenerationRef.current += 1;
     };
   }, []);
 
@@ -104,6 +108,8 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   useEffect(() => {
     searchGenerationRef.current += 1;
     historyGenerationRef.current += 1;
+    resolveGenerationRef.current += 1;
+    restoreGenerationRef.current += 1;
     setSearching(false);
     setContradictions(null);
     setVersions(null);
@@ -123,29 +129,33 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   }, [blockLabel]);
 
   const resolve = async (conflict: MemoryV3ConflictView, resolution: 'keep-current' | 'accept-new' | 'merged') => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++resolveGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && resolveGenerationRef.current === requestId;
     setError('');
     setNotice('');
     try {
       const text = mergedText[conflict.id] ?? '';
       if (resolution === 'merged' && text.trim() === '') {
-        setError(t('memory.v3.mergeNeedsText'));
+        if (isCurrent()) setError(t('memory.v3.mergeNeedsText'));
         return;
       }
       const resolved = await window.openBot.listMemoryV3Conflicts({
-        botId: activeBot.id,
+        botId: targetBotId,
         action: 'resolve',
         conflictId: conflict.id,
         resolution,
         ...(resolution === 'merged' ? { resolvedText: text.trim() } : {}),
       });
+      if (!isCurrent()) return;
       const done = Array.isArray(resolved) ? null : resolved;
       if (done) {
         setConflicts((prev) => prev.map((c) => (c.id === done.id ? done : c)));
         setNotice(t('memory.v3.resolvedOk'));
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v3.resolveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.resolveError')));
     }
   };
 
@@ -199,20 +209,25 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   };
 
   const restore = async (version: MemoryV3BlockVersionView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockLabel = blockLabelRef.current.trim();
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++restoreGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && blockLabelRef.current.trim() === targetBlockLabel && restoreGenerationRef.current === requestId;
     setError('');
     setNotice('');
     try {
       await window.openBot.getMemoryV3BlockHistory({
-        botId: activeBot.id,
+        botId: targetBotId,
         action: 'restore',
         block: version.label,
         version: version.version,
       });
+      if (!isCurrent()) return;
       setNotice(t('memory.v3.restoredOk'));
       await loadHistory();
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v3.restoreError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.restoreError')));
     }
   };
 
