@@ -27,6 +27,7 @@ test('Memory v5 query responses are scoped to both the bot and selected date', (
   assert.ok(source.includes('const targetDate = atDate;'));
   assert.ok(source.includes('activeBotIdRef.current === targetBotId && atDateRef.current === targetDate && queryGenerationRef.current === requestId'));
   assert.ok(source.includes('if (isCurrent()) setBiTemporalRows(rows);'));
+  assert.match(source, /queryGenerationRef\.current \+= 1;\s*setQuerying\(false\);\s*setBiTemporalRows\(null\);\s*\}, \[atDate\]\);/);
 });
 
 test('Memory v5 consolidation completion cannot report into a different bot view', () => {
