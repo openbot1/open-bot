@@ -208,6 +208,9 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       const all = asRunList(await window.openBot.listAutomationRuns());
       if (!mountedRef.current || runsGenerationRef.current !== requestId) return;
       all.sort((a, b) => (a.startedAt < b.startedAt ? 1 : -1));
+      // The store keeps the newest 100 runs (MAX_RUN_HISTORY); the
+      // history tab shows all of them, the per-automation lists the
+      // newest 10 each.
       setAllRuns(all.slice(0, 100));
       const grouped: Record<string, AutomationRunLike[]> = {};
       for (const run of all) {
@@ -243,20 +246,34 @@ export default function AutomationsView({ bots, botId, onBack, onSelectBot }: Pr
       for (const a of list) {
         if (!isCurrent()) return;
         if (a.trigger.kind === 'webhook') {
-          try { exists[a.id] = await window.openBot.hasAutomationWebhookKey(a.id); }
-          catch { exists[a.id] = false; }
+          try {
+            exists[a.id] = await window.openBot.hasAutomationWebhookKey(a.id);
+          } catch {
+            exists[a.id] = false;
+          }
           if (!isCurrent()) return;
         }
         if (a.trigger.kind === 'composio') {
-          try { compSecretExists[a.id] = await window.openBot.hasComposioTriggerSecret(a.id); }
-          catch { compSecretExists[a.id] = false; }
+          try {
+            compSecretExists[a.id] = await window.openBot.hasComposioTriggerSecret(a.id);
+          } catch {
+            compSecretExists[a.id] = false;
+          }
           if (!isCurrent()) return;
-          try { compTokenExists[a.id] = await window.openBot.hasComposioTriggerToken(a.id); }
-          catch { compTokenExists[a.id] = false; }
+          try {
+            compTokenExists[a.id] = await window.openBot.hasComposioTriggerToken(a.id);
+          } catch {
+            compTokenExists[a.id] = false;
+          }
           if (!isCurrent()) return;
+          // v0.87a (P2-2): Slack-message automations can also receive
+          // events straight from Slack — load the signing-secret state.
           if (SLACK_MESSAGE_SLUGS.includes(a.trigger.triggerSlug ?? '')) {
-            try { slackExists[a.id] = await window.openBot.hasSlackSigningSecret(a.id); }
-            catch { slackExists[a.id] = false; }
+            try {
+              slackExists[a.id] = await window.openBot.hasSlackSigningSecret(a.id);
+            } catch {
+              slackExists[a.id] = false;
+            }
             if (!isCurrent()) return;
           }
         }
