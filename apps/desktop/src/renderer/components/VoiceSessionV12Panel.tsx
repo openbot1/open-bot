@@ -18,7 +18,7 @@
  * main-process v12 API lands. All strings go through `useT()` and
  * the `voice.realtime.v12.*` keys (6 locales).
  */
-import { useCallback } from 'react';
+import { useCallback, useId } from 'react';
 import { useT } from '../i18n/useT';
 import {
   formatVoiceV12Duration,
@@ -85,6 +85,7 @@ export function voiceV12StatusTone(status: VoiceSessionV12RowView['status']): st
 
 export default function VoiceSessionV12Panel(props: VoiceSessionV12PanelProps) {
   const t = useT();
+  const panelHeadingId = useId();
   const {
     sessions, selectedId, onSelect, onStop, onDelete, onInterrupt,
     onDuck, onResume, onResumeReply, turnMachine, endOfTurn, overlap,
@@ -112,10 +113,10 @@ export default function VoiceSessionV12Panel(props: VoiceSessionV12PanelProps) {
   }, [selected, onDelete]);
 
   return (
-    <section className="voice-v12-panel">
+    <section className="voice-v12-panel" aria-labelledby={panelHeadingId}>
       <header className="voice-v12-panel__header">
-        <button type="button" onClick={onBack} className="voice-v12-panel__back">←</button>
-        <h2>{t('voice.realtime.v12.title')}</h2>
+        <button type="button" onClick={onBack} className="voice-v12-panel__back" aria-label={t('mcp.back')}>←</button>
+        <h2 id={panelHeadingId}>{t('voice.realtime.v12.title')}</h2>
         <p className="voice-v12-panel__subtitle">{t('voice.realtime.v12.subtitle')}</p>
       </header>
 

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useT } from '../i18n/useT';
+import { parseVoicePanelV11Threshold } from './voicePanelV11Validation';
 
 /**
  * Voice panel v11 (v1.14, Team T6) — a SEPARATE panel for voice, not crammed
@@ -135,8 +136,8 @@ export default function VoicePanelV11({
     return errors;
   }, [wakeWord, t]);
 
-  const thresholdNum = Number.parseFloat(bargeInThreshold);
-  const thresholdValid = Number.isFinite(thresholdNum) && thresholdNum >= 0 && thresholdNum <= 1;
+  const thresholdNum = parseVoicePanelV11Threshold(bargeInThreshold);
+  const thresholdValid = thresholdNum !== null;
 
   const selectedProvider = providers.find((p) => p.id === selectedProviderId) ?? null;
   const endToEndOver = (report?.endToEnd?.p95Ms ?? 0) > P95_BUDGET_MS;
