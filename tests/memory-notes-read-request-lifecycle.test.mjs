@@ -40,3 +40,8 @@ test('Memory Notes invalidates read requests on unmount and bot/filter changes',
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;\s*detailGenerationRef\.current \+= 1;\s*suggestionsGenerationRef\.current \+= 1;\s*graphGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*benchmarkGenerationRef\.current \+= 1;/);
   assert.match(source, /searchGenerationRef\.current \+= 1;\s*detailGenerationRef\.current \+= 1;\s*suggestionsGenerationRef\.current \+= 1;\s*graphGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*setSearchHits\(null\);/);
 });
+
+test('Memory Notes closing graph/timeline invalidates an in-flight open request', () => {
+  assert.match(source, /if \(showGraph\) \{\s*graphGenerationRef\.current \+= 1;\s*setShowGraph\(false\);/);
+  assert.match(source, /if \(showTimeline\) \{\s*timelineGenerationRef\.current \+= 1;\s*setShowTimeline\(false\);/);
+});
