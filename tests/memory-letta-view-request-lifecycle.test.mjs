@@ -34,6 +34,11 @@ test('Memory Letta recall and archival searches can run independently and are sc
   assert.match(source, /archivalGenerationRef\.current \+= 1;\s*setArchivalSearching\(false\);\s*setArchivalHits\(\[\]\);\s*setArchivalTotal\(0\);\s*\}, \[archivalQuery\]\);/);
 });
 
+test('Memory Letta query invalidation effects are registered once per independent search', () => {
+  assert.equal((source.match(/\}, \[recallQuery\]\);/g) ?? []).length, 1);
+  assert.equal((source.match(/\}, \[archivalQuery\]\);/g) ?? []).length, 1);
+});
+
 test('Memory Letta independent block/proposal/Sleep mutations have per-key ownership', () => {
   for (const marker of [
     'const mutationGenerationRef = useRef<Record<string, number>>({});',
