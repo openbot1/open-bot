@@ -237,7 +237,6 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   const addMember = async () => {
-    if (!beginTeamMutation()) return;
     const userId = newUserId.trim();
     const name = newName.trim();
     if (!USER_ID_RE.test(userId)) {
@@ -248,6 +247,7 @@ export default function TeamView({ bots, onBack }: Props) {
       setFormError(t('team.nameRequired'));
       return;
     }
+    if (!beginTeamMutation()) return;
     setFormError('');
     setBusy('add');
     setError('');
