@@ -76,6 +76,7 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
   const mountedRef = useRef(false);
+  const activeBotIdRef = useRef<string | null>(null);
   const loadGenerationRef = useRef(0);
 
   useEffect(() => {
@@ -87,11 +88,12 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
   }, []);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  activeBotIdRef.current = activeBot?.id ?? null;
 
   const load = async (id: string | null) => {
-    if (!mountedRef.current) return;
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
     const requestId = ++loadGenerationRef.current;
-    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
       if (!isCurrent()) return;
       setEvents([]);
