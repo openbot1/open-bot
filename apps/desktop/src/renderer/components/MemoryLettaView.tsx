@@ -50,7 +50,8 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const [recallQuery, setRecallQuery] = useState('');
   const [archivalQuery, setArchivalQuery] = useState('');
   const [loading, setLoading] = useState(true);
-  const [searching, setSearching] = useState('');
+  const [recallSearching, setRecallSearching] = useState(false);
+  const [archivalSearching, setArchivalSearching] = useState(false);
   const [sleepRunning, setSleepRunning] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -66,7 +67,8 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const archivalQueryRef = useRef(archivalQuery);
   const mountedRef = useRef(false);
   const loadGenerationRef = useRef(0);
-  const searchGenerationRef = useRef(0);
+  const recallGenerationRef = useRef(0);
+  const archivalGenerationRef = useRef(0);
   const mutationGenerationRef = useRef(0);
   const exportGenerationRef = useRef(0);
   activeBotIdRef.current = activeBot?.id ?? null;
@@ -78,7 +80,8 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     return () => {
       mountedRef.current = false;
       loadGenerationRef.current += 1;
-      searchGenerationRef.current += 1;
+      recallGenerationRef.current += 1;
+      archivalGenerationRef.current += 1;
       mutationGenerationRef.current += 1;
       exportGenerationRef.current += 1;
     };
@@ -116,13 +119,15 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   };
 
   useEffect(() => {
-    searchGenerationRef.current += 1;
+    recallGenerationRef.current += 1;
+    archivalGenerationRef.current += 1;
     mutationGenerationRef.current += 1;
     exportGenerationRef.current += 1;
     setRecallHits([]);
     setArchivalHits([]);
     setArchivalTotal(0);
-    setSearching('');
+    setRecallSearching(false);
+    setArchivalSearching(false);
     setSleepRunning(false);
     setEditingId('');
     setAppendForId('');
@@ -130,6 +135,19 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
+
+  useEffect(() => {
+    recallGenerationRef.current += 1;
+    setRecallSearching(false);
+    setRecallHits([]);
+  }, [recallQuery]);
+
+  useEffect(() => {
+    archivalGenerationRef.current += 1;
+    setArchivalSearching(false);
+    setArchivalHits([]);
+    setArchivalTotal(0);
+  }, [archivalQuery]);
 
   const refresh = () => {
     setNotice('');
@@ -212,10 +230,10 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     const targetBotId = activeBotIdRef.current;
     const targetQuery = recallQueryRef.current.trim();
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++searchGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
+    const requestId = ++recallGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && recallGenerationRef.current === requestId;
     setError('');
-    setSearching('recall');
+    setRecallSearching(true);
     try {
       const hits = await window.openBot.searchMemoryLettaRecall({
         botId: targetBotId,
@@ -226,7 +244,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
     } finally {
-      if (isCurrent()) setSearching('');
+      if (isCurrent()) setRecallSearching(false);
     }
   };
 
@@ -234,10 +252,10 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     const targetBotId = activeBotIdRef.current;
     const targetQuery = archivalQueryRef.current.trim();
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++searchGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
+    const requestId = ++archivalGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && archivalGenerationRef.current === requestId;
     setError('');
-    setSearching('archival');
+    setArchivalSearching(true);
     try {
       const result = await window.openBot.searchMemoryLettaArchival({
         botId: targetBotId,
@@ -252,7 +270,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
     } finally {
-      if (isCurrent()) setSearching('');
+      if (isCurrent()) setArchivalSearching(false);
     }
   };
 
@@ -463,7 +481,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
               onChange={(e) => setRecallQuery(e.target.value)}
               placeholder={t('memoryLetta.recallPlaceholder')}
             />
-            <button className="btn secondary" data-testid="memory-letta-recall-search" onClick={() => void searchRecall()} disabled={searching === 'recall'}>
+            <button className="btn secondary" data-testid="memory-letta-recall-search" onClick={() => void searchRecall()} disabled={recallSearching}>
               {t('memoryLetta.recallSearch')}
             </button>
           </div>
@@ -488,7 +506,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
               onChange={(e) => setArchivalQuery(e.target.value)}
               placeholder={t('memoryLetta.archivalPlaceholder')}
             />
-            <button className="btn secondary" data-testid="memory-letta-archival-search" onClick={() => void searchArchival()} disabled={searching === 'archival'}>
+            <button className="btn secondary" data-testid="memory-letta-archival-search" onClick={() => void searchArchival()} disabled={archivalSearching}>
               {t('memoryLetta.archivalSearch')}
             </button>
           </div>
