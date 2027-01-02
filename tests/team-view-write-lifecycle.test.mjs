@@ -39,7 +39,8 @@ test('Team bundle application serializes with TeamConfig writes and ignores stal
   const start = source.indexOf('const applyImport = async');
   const end = source.indexOf('const doImportTeam', start);
   const body = source.slice(start, end);
-  assert.ok(body.includes('if (!beginTeamMutation()) return;'));
+  assert.ok(body.includes('if (!beginTeamMutation()) {'));
+  assert.ok(body.includes("setError(t('team.importError', { error: t('team.loadError') }))"));
   assert.ok(body.includes('if (!actionMountedRef.current) return;'));
   assert.ok(body.includes('finishTeamMutation();'));
   assert.ok(body.indexOf('if (!beginTeamMutation()) return;') < body.indexOf('importTeamApply'));
