@@ -7,6 +7,20 @@ const source = readFileSync(
   'utf8',
 );
 
+test('MCP Apps pushed catalog snapshots revoke prior run approval', () => {
+  const start = source.indexOf('return window.openBot.onMcpAppsChanged');
+  const end = source.indexOf('}, []);', start);
+  const body = source.slice(start, end);
+  assert.ok(body.includes('setApprovedId(null);'));
+});
+
+test('MCP Apps selection clears old detail before requesting the next app', () => {
+  const start = source.indexOf('useEffect(() => {\n    if (selectedId === null)');
+  const end = source.indexOf('}, [selectedId, t]);', start);
+  const body = source.slice(start, end);
+  assert.ok(body.indexOf('setSelected(null);') < body.indexOf('window.openBot.getMcpApp(selectedId)'));
+});
+
 test('MCP Apps action lifecycle is serialized and invalidated on unmount', () => {
   assert.ok(source.includes('const actionInFlightRef = useRef(false);'));
   assert.ok(source.includes('const actionGenerationRef = useRef(0);'));
