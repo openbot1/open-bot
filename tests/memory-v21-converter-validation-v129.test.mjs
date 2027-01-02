@@ -30,7 +30,7 @@ sources: [chat:session-1]
 verified:
   by: user
   at: 1794000000000
-stale_after: 2027-01-01
+stale_after: 2099-01-01
 code_refs: [packages/core/src/memory/v21/types.ts]
 ---
 
@@ -68,7 +68,7 @@ test('v21 converter: okf -> openhands drops fields into footer + report', () => 
   // Field khong co cho o OpenHands thi xuong footer, khong mat han.
   assert.match(out.files[0].content, /portable-meta:.*code_refs: packages\/core\/src\/memory\/v21\/types\.ts/);
   assert.match(out.files[0].content, /verified: user @/);
-  assert.match(out.files[0].content, /stale_after: 2027-01-01/);
+  assert.match(out.files[0].content, /stale_after: 2099-01-01/);
   assert.equal(out.report.recordsConverted, 1);
   assert.ok(out.report.fieldsDropped.includes('code_refs'));
   assert.ok(out.report.fieldsDropped.includes('verified'));

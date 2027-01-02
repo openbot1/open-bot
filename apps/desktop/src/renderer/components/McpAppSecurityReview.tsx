@@ -1,4 +1,5 @@
 import type { McpAppViewLike } from '../types';
+import { t as translate } from '../i18n';
 import { useT } from '../i18n/useT';
 
 /**
@@ -10,11 +11,10 @@ import { useT } from '../i18n/useT';
  * tools / roots / network / data / actions, risk level, warnings,
  * and the run policy (allowed / needs confirmation / denied).
  *
- * The component does not fetch data itself: it receives `review` via props
- * (the main process will provide the full review once the bridge has it — see
- * `buildReviewFromApp` below, a cautiously inferred version from the data
- * of the current app list: an app without a declaration counts as unreviewed,
- * display only, no tool calls).
+ * The component does not fetch data itself: it receives `review` via props.
+ * `buildReviewFromApp` supplies cautious fallback metadata for the current
+ * app list until the full v2 review is available. Its user-facing fallback
+ * copy is resolved through the active renderer locale.
  */
 
 /** One permission an app asks for (mirrors AppRequestedPermission in core). */
@@ -36,6 +36,8 @@ export interface AppSecurityReviewView {
   fingerprintShort: string;
   risk: 'low' | 'medium' | 'high';
   permissions: AppReviewPermissionView[];
+  /** Accurate explanation for app origins with no declared MCP permissions. */
+  emptyPermissionsMessage?: string;
   warnings: string[];
   summary: string;
   /** Summarised sandbox policy v2 (when the host can compute it). */
@@ -77,18 +79,19 @@ function riskColor(risk: AppSecurityReviewView['risk']): string {
  * Build a cautious review from the current app list data
  * (McpAppViewLike — no v2 declaration from the bridge yet). Any app
  * counts as unreviewed; permissions are inferred from origin:
- *  - sample: display only, no permissions.
- *  - tool-result: may call the tool that returned it (tool name shown).
- *  - manual: display only.
+ *  - sample: built-in sample content; no MCP tool permission is inferred.
+ *  - tool-result: may call the tool that returned it; confirmation is required.
+ *  - manual: user-added content; no additional MCP tool permission is inferred.
  * The main process later replaces this with the full `buildSecurityReview` from
- * the declaration — this component stays unchanged.
+ * the declaration. Fallback copy is translated at build time from the active
+ * renderer locale; the decision fields remain locale-independent.
  */
 export function buildReviewFromApp(app: McpAppViewLike): AppSecurityReviewView {
   const permissions: AppReviewPermissionView[] = [];
   if (app.origin === 'tool-result' && app.toolName) {
     permissions.push({
       kind: 'tools',
-      label: 'Call tool',
+      label: translate('mcpApps.review.inferred.permission.callTool'),
       detail: app.toolName,
       risky: true,
     });
@@ -96,8 +99,8 @@ export function buildReviewFromApp(app: McpAppViewLike): AppSecurityReviewView {
   if (app.origin === 'sample') {
     permissions.push({
       kind: 'data',
-      label: 'Built-in sample app',
-      detail: 'Sample open-bot HTML, not fetched from an outside server',
+      label: translate('mcpApps.review.inferred.permission.sampleApp'),
+      detail: translate('mcpApps.review.inferred.permission.sampleDetail'),
       risky: false,
     });
   }
@@ -112,17 +115,28 @@ export function buildReviewFromApp(app: McpAppViewLike): AppSecurityReviewView {
     fingerprintShort: '—',
     risk,
     permissions,
+    emptyPermissionsMessage:
+      app.origin === 'manual'
+        ? translate('mcpApps.review.inferred.noPermissions.manual')
+        : undefined,
     warnings:
       app.origin === 'tool-result'
-        ? ['App not reviewed yet — check the permissions below before running it.']
+        ? [translate('mcpApps.review.inferred.warning.unreviewedTool')]
         : [],
-    summary: `${app.title} (${app.id}) — review: unreviewed, risk: ${risk}.`,
+    summary: translate('mcpApps.review.inferred.summary', {
+      title: app.title,
+      id: app.id,
+      risk: translate(RISK_KEYS[risk]),
+    }),
     runAllowed: true,
     runNeedsConfirmation: app.origin === 'tool-result',
-    runReason:
+    runReason: translate(
       app.origin === 'tool-result'
-        ? 'Unreviewed app was called as a tool — the user must confirm before running it.'
-        : 'Built-in sample app — runnable.',
+        ? 'mcpApps.review.inferred.runReason.tool'
+        : app.origin === 'sample'
+          ? 'mcpApps.review.inferred.runReason.sample'
+          : 'mcpApps.review.inferred.runReason.manual',
+    ),
   };
 }
 
@@ -158,7 +172,9 @@ export default function McpAppSecurityReview({ review, onApprove, onReject, busy
           : ''}
       </p>
       {review.permissions.length === 0 ? (
-        <p style={{ margin: '8px 0 0' }}>{t('mcpApps.review.noPermissions')}</p>
+        <p style={{ margin: '8px 0 0' }}>
+          {review.emptyPermissionsMessage ?? t('mcpApps.review.noPermissions')}
+        </p>
       ) : (
         <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
           {review.permissions.map((permission, index) => (
