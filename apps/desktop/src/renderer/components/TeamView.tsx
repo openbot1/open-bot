@@ -175,6 +175,8 @@ export default function TeamView({ bots, onBack }: Props) {
       }
     };
   }, []);
+  // TeamConfig mutations (including bundle application) share one lock so
+  // stale full-snapshot responses cannot overwrite a newer membership/share write.
   const beginTeamMutation = (): boolean => {
     if (!actionMountedRef.current || teamMutationInFlightRef.current) return false;
     teamMutationInFlightRef.current = true;
