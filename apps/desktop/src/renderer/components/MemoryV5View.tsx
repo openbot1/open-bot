@@ -110,6 +110,12 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
+  useEffect(() => {
+    queryGenerationRef.current += 1;
+    setQuerying(false);
+    setBiTemporalRows(null);
+  }, [atDate]);
+
   const runConsolidation = async () => {
     if (!activeBot || consolidating) return;
     const targetBotId = activeBot.id;
