@@ -16,7 +16,7 @@ test('MCP Apps invalidates pending list refreshes on unmount', () => {
 });
 
 test('MCP Apps pushed updates supersede older in-flight list refreshes', () => {
-  assert.match(source, /onMcpAppsChanged\\(\\(next\\) => \\{\\s*\\/\\/ A pushed update is newer than any list request already in flight\\.\\s*refreshRequestIdRef\\.current \\+= 1;\\s*setApps\\(next\\);/);
+  assert.match(source, /onMcpAppsChanged\\(\\(next\\) => \\{\\s*\\/\\/ A pushed update is newer than any list request already in flight\\.\\s*refreshRequestIdRef\\.current \\+= 1;\\s*setApps\\(next\\);\\s*setLoading\\(false\\);/);
 });
 
 test('MCP Apps loading state is announced politely', () => {

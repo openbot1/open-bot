@@ -78,6 +78,7 @@ export default function McpAppsView({ onBack }: Props) {
       // A pushed update is newer than any list request already in flight.
       refreshRequestIdRef.current += 1;
       setApps(next);
+      setLoading(false);
       setSelectedId((current) =>
         current !== null && next.some((a) => a.id === current) ? current : null,
       );
