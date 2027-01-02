@@ -35,3 +35,13 @@ test('Memory v3 block history is scoped to the selected bot and label', () => {
 test('Memory v3 invalidates all outstanding read generations on unmount', () => {
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*conflictsGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;\s*historyGenerationRef\.current \+= 1;/);
 });
+
+test('Memory v3 resolution and restore completions cannot update a different bot selection', () => {
+  assert.ok(source.includes('const resolveGenerationRef = useRef(0);'));
+  assert.ok(source.includes('const restoreGenerationRef = useRef(0);'));
+  assert.ok(source.includes('const requestId = ++resolveGenerationRef.current;'));
+  assert.ok(source.includes('const requestId = ++restoreGenerationRef.current;'));
+  assert.ok(source.includes('if (!isCurrent()) return;'));
+  assert.ok(source.includes("if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.resolveError')));"));
+  assert.ok(source.includes("if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.restoreError')));"));
+});
