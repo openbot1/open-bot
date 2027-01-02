@@ -156,8 +156,13 @@ export default function TeamView({ bots, onBack }: Props) {
   // "overwrite all" (never overwrites silently).
   const [importPending, setImportPending] = useState<TeamImportPending | null>(null);
   const importOpenerRef = useRef<HTMLElement | null>(null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     setLoading(true);
     setError('');
     try {
@@ -165,17 +170,20 @@ export default function TeamView({ bots, onBack }: Props) {
         window.openBot.getTeam(),
         window.openBot.listSharedBots(),
       ]);
+      if (!isCurrent()) return;
       setTeam(teamConfig);
       setSharedBotIds(shared);
     } catch (e) {
-      setError(safeTeamErrorMessage(e, t('team.loadError')));
+      if (isCurrent()) setError(safeTeamErrorMessage(e, t('team.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
     // v0.5 extras: each load is independent and best-effort so a missing
     // IPC does not block the rest of the view.
+    if (!isCurrent()) return;
     try {
       const ws = await callOpenBot<{ dir: string; teamId: string }>('team:get-workspace', 'getTeamWorkspace');
+      if (!isCurrent()) return;
       if (ws) {
         setWorkspace(ws);
         setWorkspaceDir(ws.dir);
@@ -183,17 +191,21 @@ export default function TeamView({ bots, onBack }: Props) {
     } catch {
       /* Workspace IPC not available yet; the section stays empty. */
     }
+    if (!isCurrent()) return;
     try {
       const accounts = await callOpenBot<ServiceAccountView[]>(
         'team:service-accounts-list',
         'listServiceAccounts',
       );
+      if (!isCurrent()) return;
       if (accounts) setServiceAccounts(accounts);
     } catch {
       /* Service-account IPC not available yet; the section stays empty. */
     }
+    if (!isCurrent()) return;
     try {
       const ns = await callOpenBot<{ enabled: boolean }>('vault:get-nostorage', 'getVaultNoStorage');
+      if (!isCurrent()) return;
       if (ns) setNoStorage(ns.enabled);
     } catch {
       /* NO_STORAGE state unavailable; the warning stays hidden. */
@@ -201,9 +213,14 @@ export default function TeamView({ bots, onBack }: Props) {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
     // Load once on mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
   }, []);
 
   const applyTeam = (next: TeamConfigLike) => {
