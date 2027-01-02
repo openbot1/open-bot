@@ -33,7 +33,6 @@ test('late skill-content reads cannot overwrite a different selection or a close
   assert.match(component, /if \(requestId !== skillReadSequenceRef\.current\) return/);
   assert.match(component, /if \(requestId === skillReadSequenceRef\.current\) \{/);
   assert.match(component, /if \(requestId === skillReadSequenceRef\.current\) setViewLoading\(false\)/);
-  assert.match(component, /if \(requestId !== skillReadSequenceRef\.current\) return/);
   assert.match(component, /const closeSkillContent = \(\) => \{/);
   assert.match(component, /skillReadSequenceRef\.current \+= 1/);
   assert.match(component, /return \(\) => \{[\s\S]*?skillReadSequenceRef\.current \+= 1;/);
