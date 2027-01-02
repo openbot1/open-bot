@@ -31,14 +31,22 @@ test('Memory v10 timeline results are scoped to bot and subject', () => {
 });
 
 test('Memory v10 quarantine and rollback completions are scoped to current bot/action', () => {
-  assert.ok(source.includes('const actionGenerationRef = useRef(0);'));
-  assert.ok(source.includes('activeBotIdRef.current === targetBotId && actionGenerationRef.current === requestId'));
+  assert.ok(source.includes('const actionGenerationRef = useRef<Record<string, number>>({});'));
+  assert.ok(source.includes('const beginAction = (key: string, targetBotId: string) => {'));
+  assert.ok(source.includes('const isCurrent = beginAction(`quarantine:${id}`, targetBotId);'));
+  assert.ok(source.includes('const isCurrent = beginAction(`rollback:${blockId}`, targetBotId);'));
+  assert.ok(source.includes('actionGenerationRef.current[key] === requestId'));
   assert.ok(source.includes('if (isCurrent()) setError(redactErrorMessage(err, t(\'common.error\', { message: t(\'memoryV10.statsTitle\') })));'));
 });
 
+test('Memory v10 independent quarantine and rollback actions do not invalidate each other or clear a newer status', () => {
+  assert.ok(source.includes('if (isCurrent() && searchingRef.current === statusKey)'));
+  assert.equal((source.match(/actionGenerationRef\.current\[key\] === requestId/g) ?? []).length, 1);
+});
+
 test('Memory v10 invalidates every outstanding request when unmounted or bot changes', () => {
-  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*actionGenerationRef\.current \+= 1;/);
-  assert.match(source, /recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*actionGenerationRef\.current \+= 1;\s*searchingRef\.current = '';\s*setSearching\(''\);/);
+  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*invalidateActions\(\);/);
+  assert.match(source, /recallGenerationRef\.current \+= 1;\s*timelineGenerationRef\.current \+= 1;\s*invalidateActions\(\);\s*searchingRef\.current = '';\s*setSearching\(''\);/);
 });
 
 test('Memory v10 loader follows the effective bot selection consistently', () => {
