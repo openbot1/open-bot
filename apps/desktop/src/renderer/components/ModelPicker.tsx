@@ -144,6 +144,7 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   useEffect(() => {
     modelRefreshGenerationRef.current += 1;
     setRefreshingModels(false);
+    setRefreshInfo(null);
     void loadRail();
     void loadRefreshStatus(value.providerId);
     // Live refresh: a Re-detect / toggle / custom CLI change in
