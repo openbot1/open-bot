@@ -180,6 +180,7 @@ export default function GroupView({ bots, onBack }: Props) {
     async (groupId: string) => {
       const requestId = ++messagesLoadGenerationRef.current;
       const isCurrent = () => mountedRef.current && selectedIdRef.current === groupId && messagesLoadGenerationRef.current === requestId;
+      if (!isCurrent()) return;
       setMessagesLoading(true);
       try {
         const list = await window.openBot.listGroupMessages({ groupId, limit: 100 });
