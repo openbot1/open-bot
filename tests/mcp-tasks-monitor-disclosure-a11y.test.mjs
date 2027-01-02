@@ -8,7 +8,7 @@ const source = readFileSync(
 );
 
 test('MCP task result details expose expanded state and a persistent task-specific region', () => {
-  assert.ok(source.includes("import { useCallback, useEffect, useId, useState } from 'react'"));
+  assert.ok(source.includes("import { useCallback, useEffect, useId, useRef, useState } from 'react'"));
   assert.ok(source.includes('const disclosureBaseId = useId();'));
   assert.ok(source.includes('const detailsId = `${disclosureBaseId}-task-${encodeURIComponent(key)}`;'));
   assert.ok(source.includes("task.status === 'completed' && task.result !== undefined && ("));
