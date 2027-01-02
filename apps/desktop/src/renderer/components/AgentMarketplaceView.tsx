@@ -228,14 +228,6 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
     }
   };
 
-  if (loading) {
-    return (
-      <div className="panel">
-        <p>{t('marketplace.loading')}</p>
-      </div>
-    );
-  }
-
   return (
     <div className="panel">
       <button type="button" className="btn secondary" data-testid="marketplace-view-back" onClick={onBack}>{t('marketplace.back')}</button>
@@ -258,16 +250,17 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
         </button>
       )}
       <p
-        className={notice ? 'success' : undefined}
+        className={loading ? 'hint' : notice ? 'success' : undefined}
         role="status"
         aria-live="polite"
         aria-atomic="true"
         data-testid="agent-marketplace-status"
-        style={notice ? undefined : EMPTY_LIVE_REGION_STYLE}
+        style={loading || notice ? undefined : EMPTY_LIVE_REGION_STYLE}
       >
-        {notice}
+        {loading ? t('marketplace.loading') : notice}
       </p>
 
+      {!loading && <>
       <section className="card">
         <h3>{t('marketplace.templatesTitle')}</h3>
         {templates.map((tpl) => (
@@ -441,6 +434,7 @@ export default function AgentMarketplaceView({ bots, onBack, onBotInstalled }: P
           }}
         />
       )}
+      </>}
     </div>
   );
 }
