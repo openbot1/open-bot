@@ -18,8 +18,14 @@ test('Memory Letta aggregate load is mounted-only and last-request-wins per bot'
 });
 
 test('Memory Letta recall and archival results are scoped to exact bot/query requests', () => {
-  assert.ok(source.includes('const searchGenerationRef = useRef(0);'));
-  assert.ok(source.includes('activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId'));
+  assert.ok(source.includes('const recallGenerationRef = useRef(0);'));
+  assert.ok(source.includes('const archivalGenerationRef = useRef(0);'));
+  assert.ok(source.includes('const [recallSearching, setRecallSearching] = useState(false);'));
+  assert.ok(source.includes('const [archivalSearching, setArchivalSearching] = useState(false);'));
+  assert.ok(source.includes('disabled={recallSearching}'));
+  assert.ok(source.includes('disabled={archivalSearching}'));
+  assert.ok(source.includes('activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && recallGenerationRef.current === requestId'));
+  assert.ok(source.includes('activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && archivalGenerationRef.current === requestId'));
   assert.ok(source.includes('activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId'));
   assert.ok(source.includes('if (isCurrent()) setRecallHits(hits);'));
   assert.ok(source.includes('if (isCurrent()) setSearching(\'\');'));
