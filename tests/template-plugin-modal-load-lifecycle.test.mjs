@@ -16,6 +16,39 @@ test('template list refreshes are last-request-wins and ignore stale completions
   assert.ok(source.includes('if (showLoading && isCurrent()) setTemplatesLoading(false);'));
 });
 
+test('template mutation completions cannot update state or call parent callbacks after unmount', () => {
+  const actions = [
+    ['saveTemplate', 'const applyTemplate'],
+    ['applyTemplate', 'const exportTemplate'],
+    ['exportTemplate', 'const importTemplateFile'],
+    ['importTemplateFile', 'const deleteTemplate'],
+    ['doDeleteTemplate', 'return ('],
+  ];
+  for (const [name, end] of actions) {
+    const start = source.indexOf(`const ${name} = async`);
+    assert.ok(start >= 0, name + ' handler exists');
+    const body = source.slice(start, source.indexOf(end, start));
+    assert.ok(body.includes('const isCurrent = beginAction('), name + ' owns an action generation');
+    assert.ok(body.includes('if (isCurrent()) setError('), name + ' guards errors');
+    assert.ok(body.includes('if (isCurrent()) setBusy(false);'), name + ' guards busy cleanup');
+  }
+  assert.ok(source.includes('if (!isCurrent()) return;'));
+  assert.match(source, /if \(!isCurrent\(\)\) return;[\s\S]*?onInstalled\(\);/);
+});
+
+test('template import file reading and DOM export are abandoned after modal unmount', () => {
+  const importStart = source.indexOf('const importTemplateFile = async');
+  const importEnd = source.indexOf('const deleteTemplate', importStart);
+  const importBody = source.slice(importStart, importEnd);
+  assert.ok(importBody.indexOf('await file.text()') < importBody.indexOf('if (!isCurrent()) return;'));
+  assert.ok(importBody.includes('if (isCurrent()) {\n        setBusy(false);'));
+  const exportStart = source.indexOf('const exportTemplate = async');
+  const exportEnd = source.indexOf('const importTemplateFile', exportStart);
+  const exportBody = source.slice(exportStart, exportEnd);
+  assert.ok(exportBody.indexOf('await window.openBot.exportPluginTemplate') < exportBody.indexOf('if (!isCurrent()) return;'));
+  assert.ok(exportBody.includes('if (!isCurrent()) return;'));
+});
+
 test('template list reads are invalidated when the modal unmounts', () => {
   assert.ok(source.includes('const mountedRef = useRef(false);'));
   assert.match(source, /mountedRef\.current = true;\s*void loadTemplates\(\);\s*return \(\) => \{\s*mountedRef\.current = false;\s*templatesLoadGenerationRef\.current \+= 1;/);
