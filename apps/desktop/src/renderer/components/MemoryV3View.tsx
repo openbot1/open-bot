@@ -18,7 +18,7 @@
  * Data flows over IPC `memory-v3:*` (no embeddings reach the
  * renderer).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -54,11 +54,36 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef<string | null>(null);
+  const blockLabelRef = useRef(blockLabel);
+  const windowFilterKey = JSON.stringify([windowAFrom, windowATo, windowBFrom, windowBTo]);
+  const windowFilterKeyRef = useRef(windowFilterKey);
+  const conflictsGenerationRef = useRef(0);
+  const searchGenerationRef = useRef(0);
+  const historyGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  activeBotIdRef.current = activeBot?.id ?? null;
+  blockLabelRef.current = blockLabel;
+  windowFilterKeyRef.current = windowFilterKey;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      conflictsGenerationRef.current += 1;
+      searchGenerationRef.current += 1;
+      historyGenerationRef.current += 1;
+    };
+  }, []);
 
   const loadConflicts = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++conflictsGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && conflictsGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setConflicts([]);
       setLoading(false);
       return;
@@ -67,18 +92,35 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
     setError('');
     try {
       const list = await window.openBot.listMemoryV3Conflicts({ botId: id, action: 'list' });
+      if (!isCurrent()) return;
       setConflicts(Array.isArray(list) ? list : [list]);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    searchGenerationRef.current += 1;
+    historyGenerationRef.current += 1;
+    setSearching(false);
+    setContradictions(null);
+    setVersions(null);
     void loadConflicts(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
+
+  useEffect(() => {
+    searchGenerationRef.current += 1;
+    setSearching(false);
+    setContradictions(null);
+  }, [windowFilterKey]);
+
+  useEffect(() => {
+    historyGenerationRef.current += 1;
+    setVersions(null);
+  }, [blockLabel]);
 
   const resolve = async (conflict: MemoryV3ConflictView, resolution: 'keep-current' | 'accept-new' | 'merged') => {
     if (!activeBot) return;
@@ -108,41 +150,51 @@ export default function MemoryV3View({ bots, botId, onSelectBot }: Props) {
   };
 
   const searchContradictions = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetWindowKey = windowFilterKeyRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && windowFilterKeyRef.current === targetWindowKey && searchGenerationRef.current === requestId;
     setSearching(true);
     setError('');
     setNotice('');
     try {
       const found = await window.openBot.findMemoryV3Contradictions({
-        botId: activeBot.id,
+        botId: targetBotId,
         windowAFrom: `${windowAFrom}T00:00:00.000Z`,
         windowATo: `${windowATo}T00:00:00.000Z`,
         windowBFrom: `${windowBFrom}T00:00:00.000Z`,
         windowBTo: `${windowBTo}T00:00:00.000Z`,
       });
+      if (!isCurrent()) return;
       setContradictions(found);
       if (found.length === 0) setNotice(t('memory.v3.noContradictions'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     } finally {
-      setSearching(false);
+      if (isCurrent()) setSearching(false);
     }
   };
 
   const loadHistory = async () => {
-    if (!activeBot || blockLabel.trim() === '') return;
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockLabel = blockLabelRef.current.trim();
+    if (!mountedRef.current || !targetBotId || targetBlockLabel === '') return;
+    const requestId = ++historyGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && blockLabelRef.current.trim() === targetBlockLabel && historyGenerationRef.current === requestId;
     setError('');
     setNotice('');
     try {
       const list = await window.openBot.getMemoryV3BlockHistory({
-        botId: activeBot.id,
+        botId: targetBotId,
         action: 'list',
-        block: blockLabel.trim(),
+        block: targetBlockLabel,
       });
+      if (!isCurrent()) return;
       setVersions(Array.isArray(list) ? list : []);
       if (Array.isArray(list) && list.length === 0) setNotice(t('memory.v3.noVersions'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v3.loadError')));
     }
   };
 
