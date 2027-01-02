@@ -24,3 +24,9 @@ for (const [name, source, propName, setter] of [
     assert.ok(source.includes(setter + '(' + propName + ')'));
   });
 }
+
+test('Fleet v6 exposes an in-panel retry when its dashboard read fails', () => {
+  assert.ok(v6.includes('data-testid="fleet-v6-retry"'));
+  assert.ok(v6.includes("onClick={() => void load()}"));
+  assert.ok(v6.includes("t('fleetV6.refresh')"));
+});
