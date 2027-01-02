@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TeamV2Dashboard } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -35,8 +35,13 @@ export default function AgentTeamsV2View({ onBack }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const listRequestIdRef = useRef(0);
+  const mountedRef = useRef(false);
+  const selectedIdRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
+    const requestId = ++listRequestIdRef.current;
+    const isCurrent = () => mountedRef.current && listRequestIdRef.current === requestId;
     setLoading(true);
     setError(null);
     try {
@@ -44,22 +49,35 @@ export default function AgentTeamsV2View({ onBack }: Props) {
         'agent-teams-v2:dashboard',
         'agentTeamsV2Dashboard',
       );
-      const next = list ?? [];
-      setDashboards(next);
-      if (next.length > 0 && !next.some((d) => d.teamId === selectedId)) {
-        setSelectedId(next[0].teamId);
-      } else if (next.length === 0) {
+      if (!isCurrent()) return;
+      if (list === null) {
+        setDashboards([]);
+        selectedIdRef.current = null;
         setSelectedId(null);
+        setError(t('teamsV2.loadError'));
+        return;
       }
+      setDashboards(list);
+      const currentId = selectedIdRef.current;
+      const nextSelectedId = list.some((dashboard) => dashboard.teamId === currentId)
+        ? currentId
+        : list[0]?.teamId ?? null;
+      selectedIdRef.current = nextSelectedId;
+      setSelectedId(nextSelectedId);
     } catch {
-      setError(t('teamsV2.loadError'));
+      if (isCurrent()) setError(t('teamsV2.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void load();
+    return () => {
+      mountedRef.current = false;
+      listRequestIdRef.current += 1;
+    };
   }, [load]);
 
   const selected = dashboards.find((d) => d.teamId === selectedId) ?? null;
@@ -77,10 +95,13 @@ export default function AgentTeamsV2View({ onBack }: Props) {
       <button type="button" onClick={() => void load()} disabled={loading}>
         {t('teamsV2.refresh')}
       </button>
+      <p role="status" aria-live="polite" aria-atomic="true" data-testid="agent-teams-v2-loading">
+        {loading ? t('teamsV2.loading') : ''}
+      </p>
       {loading ? (
-        <p>{t('teamsV2.loading')}</p>
+        null
       ) : error ? (
-        <p>{error}</p>
+        <p role="alert" aria-live="assertive" data-testid="agent-teams-v2-error">{error}</p>
       ) : dashboards.length === 0 ? (
         <div>
           <p>{t('teamsV2.empty')}</p>
@@ -92,7 +113,7 @@ export default function AgentTeamsV2View({ onBack }: Props) {
           <ul>
             {dashboards.map((d) => (
               <li key={d.teamId}>
-                <button type="button" onClick={() => setSelectedId(d.teamId)}>
+                <button type="button" onClick={() => { selectedIdRef.current = d.teamId; setSelectedId(d.teamId); }}>
                   {d.teamName} — {d.status} —{' '}
                   {t('teamsV2.tasksDone', {
                     done: d.tasks.filter((task) => task.status === 'done').length,
