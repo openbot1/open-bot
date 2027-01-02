@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PlacementPlanView, QueuedPlacementView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
@@ -45,18 +45,30 @@ export default function FleetScheduleTab() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const queueRequestIdRef = useRef(0);
+  const mountedRef = useRef(false);
 
   const loadQueue = useCallback(async () => {
+    const requestId = ++queueRequestIdRef.current;
+    const isCurrent = () => mountedRef.current && queueRequestIdRef.current === requestId;
     try {
       const data = await callOpenBot<QueuedPlacementView[]>('fleet:schedule-queue', 'listScheduleQueue');
-      if (data) setQueue(data);
+      if (!isCurrent()) return;
+      // An unavailable/missing IPC response must not leave a stale queue visible.
+      setQueue(Array.isArray(data) ? data : []);
     } catch {
+      if (isCurrent()) setQueue([]);
       // Queue is best-effort on load; planning still works without it.
     }
   }, []);
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadQueue();
+    return () => {
+      mountedRef.current = false;
+      queueRequestIdRef.current += 1;
+    };
   }, [loadQueue]);
 
   function parsedRequest(): { botId: string; cpuCores: number; ramBytes: number; diskBytes: number } | null {
