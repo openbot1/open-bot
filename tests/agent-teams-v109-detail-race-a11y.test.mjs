@@ -19,7 +19,9 @@ test('Agent Teams reports detail loading and failure through live regions', () =
   assert.ok(source.includes('const [detailLoading, setDetailLoading] = useState(false);'));
   assert.ok(source.includes('const [detailError, setDetailError] = useState<string | null>(null);'));
   assert.match(source, /\.catch\(\(\) => \{\s*if \(isCurrent\(\)\) setDetailError\(t\('teamsV109\.loadError'\)\);/);
-  assert.ok(source.includes('<p role="status" aria-live="polite">{t(\'teamsV109.loading\')}</p>'));
+  assert.ok(source.includes('role="status" aria-live="polite" aria-atomic="true"'));
+  assert.ok(source.includes("{loading || detailLoading ? t('teamsV109.loading') : ''}"));
+  assert.ok(!source.includes('<p role="status" aria-live="polite">'));
   assert.ok(source.includes('<p role="alert" aria-live="assertive">{detailError}</p>'));
 });
 
