@@ -54,6 +54,26 @@ test('Team bundle picker completion is mounted and request-generation guarded', 
   assert.ok(body.includes('if (isCurrent()) setBusy(null);'));
 });
 
+test('Team auxiliary actions validate before creating a generation token', () => {
+  const workspaceStart = source.indexOf('const saveWorkspace = async');
+  const workspaceEnd = source.indexOf('const createServiceAccount', workspaceStart);
+  const workspace = source.slice(workspaceStart, workspaceEnd);
+  assert.ok(workspace.indexOf("if (!dir) return;") < workspace.indexOf("beginAction('workspace-save')"));
+  const accountStart = source.indexOf('const createServiceAccount = async');
+  const accountEnd = source.indexOf('const deleteServiceAccount', accountStart);
+  const account = source.slice(accountStart, accountEnd);
+  assert.ok(account.indexOf("if (!name)") < account.indexOf("beginAction('service-account-create')"));
+});
+
+test('Team export completion cannot update a removed view', () => {
+  const start = source.indexOf('const doExportTeam = async');
+  const end = source.indexOf('const applyImport', start);
+  const body = source.slice(start, end);
+  assert.ok(body.includes("beginAction('portable-export')"));
+  assert.ok(body.includes('if (!isCurrent() || res.cancelled) return;'));
+  assert.ok(body.includes('if (isCurrent()) setBusy(null);'));
+});
+
 test('Team write generations are invalidated on unmount', () => {
   assert.match(source, /actionMountedRef\.current = true;\s*return \(\) => \{\s*actionMountedRef\.current = false;\s*teamMutationInFlightRef\.current = false;\s*for \(const key of Object\.keys\(actionGenerationRef\.current\)\)/);
 });
