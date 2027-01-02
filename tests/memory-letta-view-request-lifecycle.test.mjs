@@ -51,6 +51,6 @@ test('Memory Letta independent block/proposal/Sleep mutations have per-key owner
 });
 
 test('Memory Letta invalidates all operations on unmount and bot change', () => {
-  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*recallGenerationRef\.current \+= 1;\s*archivalGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;/);
-  assert.match(source, /recallGenerationRef\.current \+= 1;\s*archivalGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;\s*setRecallHits\(\[\]\);\s*setArchivalHits\(\[\]\);/);
+  assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*recallGenerationRef\.current \+= 1;\s*archivalGenerationRef\.current \+= 1;\s*invalidateMutations\(\);\s*exportGenerationRef\.current \+= 1;/);
+  assert.match(source, /recallGenerationRef\.current \+= 1;\s*archivalGenerationRef\.current \+= 1;\s*invalidateMutations\(\);\s*exportGenerationRef\.current \+= 1;\s*setRecallHits\(\[\]\);\s*setArchivalHits\(\[\]\);/);
 });
