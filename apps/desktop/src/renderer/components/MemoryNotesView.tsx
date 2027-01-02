@@ -362,6 +362,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     const targetBotId = selectedBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
     if (showGraph) {
+      graphGenerationRef.current += 1;
       setShowGraph(false);
       return;
     }
@@ -382,6 +383,7 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     const targetBotId = selectedBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
     if (showTimeline) {
+      timelineGenerationRef.current += 1;
       setShowTimeline(false);
       return;
     }
