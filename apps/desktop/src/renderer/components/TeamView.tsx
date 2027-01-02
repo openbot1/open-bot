@@ -352,12 +352,14 @@ export default function TeamView({ bots, onBack }: Props) {
   // ---- v0.80: portable team bundle (export/import one file) ----
 
   const doExportTeam = async () => {
+    if (!actionMountedRef.current) return;
+    const isCurrent = beginAction('portable-export');
     setBusy('portable-export');
     setError('');
     setNotice('');
     try {
       const res = await window.openBot.exportTeam();
-      if (res.cancelled) return;
+      if (!isCurrent() || res.cancelled) return;
       let msg = t('team.exportSaved', { path: res.path });
       if (res.skippedSkills.length > 0) {
         const parts = res.skippedSkills.map((s) =>
@@ -371,11 +373,11 @@ export default function TeamView({ bots, onBack }: Props) {
         );
         msg += ` ${parts.join(' ')}`;
       }
-      setNotice(msg);
+      if (isCurrent()) setNotice(msg);
     } catch {
-      setError(t('team.exportError'));
+      if (isCurrent()) setError(t('team.exportError'));
     } finally {
-      setBusy(null);
+      if (isCurrent()) setBusy(null);
     }
   };
 
@@ -449,9 +451,9 @@ export default function TeamView({ bots, onBack }: Props) {
 
   const saveWorkspace = async () => {
     if (!actionMountedRef.current) return;
-    const isCurrent = beginAction('workspace-save');
     const dir = workspaceDir.trim();
     if (!dir) return;
+    const isCurrent = beginAction('workspace-save');
     setBusy('workspace');
     setError('');
     setNotice('');
@@ -478,12 +480,12 @@ export default function TeamView({ bots, onBack }: Props) {
 
   const createServiceAccount = async () => {
     if (!actionMountedRef.current) return;
-    const isCurrent = beginAction('service-account-create');
     const name = saName.trim();
     if (!name) {
       setSaFormError(t('team.serviceAccountNameRequired'));
       return;
     }
+    const isCurrent = beginAction('service-account-create');
     setSaFormError('');
     setBusy('sa-create');
     setError('');
