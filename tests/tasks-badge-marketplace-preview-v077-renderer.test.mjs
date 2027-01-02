@@ -343,9 +343,51 @@ test('renderer: tasks toggle shows a running badge with the count', { skip: !has
   );
 });
 
+test('renderer: Marketplace announces initial loading and keeps feedback live regions mounted', { skip: !hasDisplay }, async () => {
+  assert.equal(await evalJs(`window.__mountMarketplaceDelayed()`), true, 'mounting Marketplace with its first load held pending');
+  await waitFor(
+    `document.querySelector('[data-testid="agent-marketplace-status"]')?.textContent.includes('Đang tải…')`,
+    10_000,
+    'the initial loading state to be announced',
+  );
+  assert.equal(
+    await evalJs(`(() => {
+      const status = document.querySelector('[data-testid="agent-marketplace-status"]');
+      const error = document.querySelector('[data-testid="agent-marketplace-error"]');
+      if (!status || status.getAttribute('role') !== 'status' || status.getAttribute('aria-live') !== 'polite' || status.getAttribute('aria-atomic') !== 'true') return false;
+      if (!error || error.getAttribute('role') !== 'alert' || error.getAttribute('aria-live') !== 'assertive' || error.getAttribute('aria-atomic') !== 'true') return false;
+      window.__marketplaceLoadingStatusNode = status;
+      window.__marketplaceLoadingErrorNode = error;
+      return !document.body.innerText.includes('Mẫu code');
+    })()`),
+    true,
+    'status and error live regions are mounted before the catalogue resolves',
+  );
+  assert.equal(await evalJs(`window.__settleMarketplaceLoad()`), true, 'releasing the deferred catalogue response');
+  await waitFor(bodyHas('Mẫu code'), 10_000, 'catalogue to render after loading');
+  assert.equal(
+    await evalJs(`(() => {
+      const status = document.querySelector('[data-testid="agent-marketplace-status"]');
+      const error = document.querySelector('[data-testid="agent-marketplace-error"]');
+      return status === window.__marketplaceLoadingStatusNode &&
+        error === window.__marketplaceLoadingErrorNode &&
+        status?.textContent.trim() === '' &&
+        status?.getAttribute('role') === 'status' &&
+        error?.getAttribute('role') === 'alert';
+    })()`),
+    true,
+    'the same status and error nodes remain mounted after the load completes',
+  );
+});
+
 test('renderer: marketplace preview shows the template system prompt, install from preview works', { skip: !hasDisplay }, async () => {
   assert.equal(await evalJs(`window.__mountMarketplace()`), true, 'mounting marketplace');
   await waitFor(bodyHas('Mẫu code'), 10_000, 'templates to load');
+  assert.equal(
+    await evalJs(`document.querySelector('.card h3 .badge')?.textContent.trim()`),
+    'Lập trình',
+    'built-in code category resolves through the active Vietnamese locale',
+  );
   assert.equal(await evalJs(clickNthButton('Xem trước', 0)), true, 'opening template preview');
   await waitFor(bodyHas('Bạn là trợ lý viết code.'), 10_000, 'system prompt in preview');
   assert.equal(

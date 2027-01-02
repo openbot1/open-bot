@@ -19,12 +19,13 @@ import AgentMarketplaceView from '../../apps/desktop/src/renderer/components/Age
 import type { AgentTemplateLike, BotConfigLike, PublishedAgentLike } from '../../apps/desktop/src/renderer/types';
 
 let root: Root | null = null;
+let releaseMarketplaceLoad: (() => void) | null = null;
 
 const TEMPLATE: AgentTemplateLike = {
   id: 'tpl-code',
   name: 'Mẫu code',
   description: 'Mẫu bot viết code',
-  category: 'coding',
+  category: 'code',
   systemPrompt: 'Bạn là trợ lý viết code.',
   providerId: 'ollama',
   model: 'llama3',
@@ -49,10 +50,14 @@ const PUBLISHED: PublishedAgentLike = {
   installs: 3,
 };
 
-function installMock(): void {
+function installMock(delayInitialLoad = false): void {
+  releaseMarketplaceLoad = null;
+  const initialLoad = delayInitialLoad
+    ? new Promise<void>((resolve) => { releaseMarketplaceLoad = resolve; })
+    : Promise.resolve();
   const api: Record<string, unknown> = {
-    listTemplates: () => Promise.resolve([TEMPLATE]),
-    listMarketplace: () => Promise.resolve([PUBLISHED]),
+    listTemplates: () => initialLoad.then(() => [TEMPLATE]),
+    listMarketplace: () => initialLoad.then(() => [PUBLISHED]),
     createBot: (config: Partial<BotConfigLike>) => {
       const bot: BotConfigLike = {
         id: 'bot-new',
@@ -95,8 +100,8 @@ function mountTasksToggle(runningCount: number): boolean {
   );
 }
 
-function mountMarketplace(): boolean {
-  installMock();
+function mountMarketplace(delayInitialLoad = false): boolean {
+  installMock(delayInitialLoad);
   (window as unknown as { __installedBot: unknown }).__installedBot = null;
   return mount(
     document.getElementById('root'),
@@ -107,3 +112,12 @@ function mountMarketplace(): boolean {
 (window as unknown as { __mountTasksToggle: (n: number) => boolean }).__mountTasksToggle =
   mountTasksToggle;
 (window as unknown as { __mountMarketplace: () => boolean }).__mountMarketplace = mountMarketplace;
+(window as unknown as { __mountMarketplaceDelayed: () => boolean }).__mountMarketplaceDelayed =
+  () => mountMarketplace(true);
+(window as unknown as { __settleMarketplaceLoad: () => boolean }).__settleMarketplaceLoad = () => {
+  if (!releaseMarketplaceLoad) return false;
+  const release = releaseMarketplaceLoad;
+  releaseMarketplaceLoad = null;
+  release();
+  return true;
+};

@@ -42,7 +42,7 @@ test('Agent Marketplace error and success feedback are announced with stable liv
   assert.ok(statusId >= 0 && statusOpen >= 0 && statusClose > statusId);
   const statusMarkup = source.slice(statusOpen, statusClose + 4);
   assert.ok(statusMarkup.includes('aria-live="polite"'));
-  assert.ok(statusMarkup.includes('{notice}'));
+  assert.ok(statusMarkup.includes("{loading ? t('marketplace.loading') : notice}"));
   assert.ok(!source.includes('{notice && ('),
     'the live region must not be mounted conditionally with its message');
   assert.ok(source.includes('const hasLoadedRef = useRef(false);'));
