@@ -124,7 +124,9 @@ export default function AgentTeamsView({ onBack }: Props) {
       'agentTeamsV109Status',
       selectedId,
     ).then((value) => {
-      if (isCurrent()) setDetail(value);
+      if (!isCurrent()) return;
+      if (value) setDetail(value);
+      else setDetailError(t('teamsV109.loadError'));
     }).catch(() => {
       if (isCurrent()) setDetailError(t('teamsV109.loadError'));
     }).finally(() => {

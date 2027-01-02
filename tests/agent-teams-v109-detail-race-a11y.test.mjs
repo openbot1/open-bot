@@ -22,3 +22,7 @@ test('Agent Teams reports detail loading and failure through live regions', () =
   assert.ok(source.includes('<p role="status" aria-live="polite">{t(\'teamsV109.loading\')}</p>'));
   assert.ok(source.includes('<p role="alert" aria-live="assertive">{detailError}</p>'));
 });
+
+test('Agent Teams treats an unavailable detail IPC result as a visible error, not an endless loading state', () => {
+  assert.match(source, /if \(!isCurrent\(\)\) return;\s*if \(value\) setDetail\(value\);\s*else setDetailError\(t\('teamsV109\.loadError'\)\);/);
+});
