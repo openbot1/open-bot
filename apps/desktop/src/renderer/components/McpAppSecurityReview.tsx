@@ -36,6 +36,8 @@ export interface AppSecurityReviewView {
   fingerprintShort: string;
   risk: 'low' | 'medium' | 'high';
   permissions: AppReviewPermissionView[];
+  /** Accurate explanation for app origins with no declared MCP permissions. */
+  emptyPermissionsMessage?: string;
   warnings: string[];
   summary: string;
   /** Summarised sandbox policy v2 (when the host can compute it). */
@@ -102,14 +104,6 @@ export function buildReviewFromApp(app: McpAppViewLike): AppSecurityReviewView {
       risky: false,
     });
   }
-  if (app.origin === 'manual') {
-    permissions.push({
-      kind: 'data',
-      label: translate('mcpApps.review.inferred.permission.manualApp'),
-      detail: translate('mcpApps.review.inferred.permission.manualDetail'),
-      risky: false,
-    });
-  }
   const risk: AppSecurityReviewView['risk'] =
     app.origin === 'tool-result' ? 'medium' : 'low';
   return {
@@ -121,6 +115,10 @@ export function buildReviewFromApp(app: McpAppViewLike): AppSecurityReviewView {
     fingerprintShort: '—',
     risk,
     permissions,
+    emptyPermissionsMessage:
+      app.origin === 'manual'
+        ? translate('mcpApps.review.inferred.noPermissions.manual')
+        : undefined,
     warnings:
       app.origin === 'tool-result'
         ? [translate('mcpApps.review.inferred.warning.unreviewedTool')]
@@ -174,7 +172,9 @@ export default function McpAppSecurityReview({ review, onApprove, onReject, busy
           : ''}
       </p>
       {review.permissions.length === 0 ? (
-        <p style={{ margin: '8px 0 0' }}>{t('mcpApps.review.noPermissions')}</p>
+        <p style={{ margin: '8px 0 0' }}>
+          {review.emptyPermissionsMessage ?? t('mcpApps.review.noPermissions')}
+        </p>
       ) : (
         <ul style={{ margin: '8px 0 0', paddingLeft: 20 }}>
           {review.permissions.map((permission, index) => (
