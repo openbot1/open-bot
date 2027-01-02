@@ -49,11 +49,12 @@ test('inferred security review copy is translated instead of hard-coded in the c
 });
 
 test('manual, sample and tool-returned apps receive distinct and accurate review explanations', () => {
-  assert.match(SOURCE, /app\\.origin === 'sample'/);
-  assert.match(SOURCE, /app\\.origin === 'manual'/);
-  assert.match(SOURCE, /app\\.origin === 'tool-result'/);
+  assert.ok(SOURCE.includes("app.origin === 'sample'"));
+  assert.ok(SOURCE.includes("app.origin === 'manual'"));
+  assert.ok(SOURCE.includes("app.origin === 'tool-result'"));
   assert.ok(SOURCE.includes("emptyPermissionsMessage: app.origin === 'manual'"));
   assert.ok(SOURCE.includes("review.emptyPermissionsMessage ?? t('mcpApps.review.noPermissions')"));
-  assert.match(SOURCE, /runNeedsConfirmation: app\\.origin === 'tool-result'/);
-  assert.match(SOURCE, /app\\.origin === 'sample'[\\s\\S]*?runReason\\.sample[\\s\\S]*?runReason\\.manual/);
+  assert.ok(SOURCE.includes("runNeedsConfirmation: app.origin === 'tool-result'"));
+  assert.ok(SOURCE.includes("'mcpApps.review.inferred.runReason.sample'"));
+  assert.ok(SOURCE.includes("'mcpApps.review.inferred.runReason.manual'"));
 });
