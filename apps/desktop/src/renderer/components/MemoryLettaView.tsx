@@ -70,6 +70,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const recallGenerationRef = useRef(0);
   const archivalGenerationRef = useRef(0);
   const mutationGenerationRef = useRef<Record<string, number>>({});
+  const blockMutationInFlightRef = useRef<Set<string>>(new Set());
   const exportGenerationRef = useRef(0);
   activeBotIdRef.current = activeBot?.id ?? null;
   recallQueryRef.current = recallQuery;
@@ -84,6 +85,13 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       mutationGenerationRef.current[key] = (mutationGenerationRef.current[key] ?? 0) + 1;
     }
   };
+  const beginBlockMutation = (blockId: string, targetBotId: string) => {
+    const lockKey = `${targetBotId}:${blockId}`;
+    if (!mountedRef.current || activeBotIdRef.current !== targetBotId || blockMutationInFlightRef.current.has(lockKey)) return null;
+    blockMutationInFlightRef.current.add(lockKey);
+    const isCurrent = beginMutation(`block:${blockId}`, targetBotId);
+    return { isCurrent, finish: () => blockMutationInFlightRef.current.delete(lockKey) };
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -93,6 +101,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       recallGenerationRef.current += 1;
       archivalGenerationRef.current += 1;
       invalidateMutations();
+      blockMutationInFlightRef.current.clear();
       exportGenerationRef.current += 1;
     };
   }, []);
@@ -132,6 +141,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     recallGenerationRef.current += 1;
     archivalGenerationRef.current += 1;
     invalidateMutations();
+    blockMutationInFlightRef.current.clear();
     exportGenerationRef.current += 1;
     setRecallHits([]);
     setArchivalHits([]);
@@ -175,7 +185,9 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const saveEdit = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`block:save:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const updated = await window.openBot.updateMemoryBlock({
@@ -189,13 +201,18 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
   const append = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId || appendText.trim() === '') return;
-    const isCurrent = beginMutation(`block:append:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       const result = await window.openBot.appendMemoryLettaBlock({
@@ -215,13 +232,18 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       void load(targetBotId);
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const isCurrent = beginMutation(`block:delete:${block.id}`, targetBotId);
+    const mutation = beginBlockMutation(block.id, targetBotId);
+    if (!mutation) return;
+    const { isCurrent, finish } = mutation;
     setError('');
     try {
       await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
@@ -231,6 +253,9 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+    } finally {
+      finish();
+    }
     }
   };
 
