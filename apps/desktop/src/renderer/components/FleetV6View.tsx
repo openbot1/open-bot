@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FleetV6OverviewView } from '../types';
 import { useT } from '../i18n/useT';
 import { redactFleetOperationsError } from './fleetOperationsErrorRedaction';
@@ -46,24 +46,40 @@ export default function FleetV6View({ overview: overviewProp }: { overview?: Fle
   const [overview, setOverview] = useState<FleetV6OverviewView | null>(overviewProp ?? null);
   const [loading, setLoading] = useState(!overviewProp);
   const [error, setError] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     setLoading(true);
     setError(null);
     try {
       const data = await callOpenBot<FleetV6OverviewView>('fleet:v6-overview', 'getFleetV6Overview');
+      if (!isCurrent()) return;
       if (data) setOverview(data);
       else setError(t('fleetV6.loadError'));
     } catch (err) {
-      setError(redactFleetOperationsError(err, t('fleetV6.loadError')));
+      if (isCurrent()) setError(redactFleetOperationsError(err, t('fleetV6.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
     if (overviewProp) {
+      loadGenerationRef.current += 1;
       setOverview(overviewProp);
+      setError(null);
       setLoading(false);
       return;
     }
