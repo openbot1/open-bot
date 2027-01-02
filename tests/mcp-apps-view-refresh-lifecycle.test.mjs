@@ -23,5 +23,7 @@ test('MCP Apps pushed updates supersede older in-flight list refreshes and settl
 });
 
 test('MCP Apps loading state is announced politely', () => {
-  assert.ok(source.includes('<p className="empty" role="status" aria-live="polite">{t(\'mcpApps.loading\')}</p>'));
+  assert.ok(source.includes('role="status"\\n        aria-live="polite"\\n        aria-atomic="true"'));
+  assert.ok(source.includes("{loading ? t('mcpApps.loading') : ''}"));
+  assert.ok(!source.includes('<p className="empty" role="status"'), 'loading status must be persistent, not conditional');
 });
