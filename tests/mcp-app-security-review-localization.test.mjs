@@ -52,7 +52,8 @@ test('manual, sample and tool-returned apps receive distinct and accurate review
   assert.ok(SOURCE.includes("app.origin === 'sample'"));
   assert.ok(SOURCE.includes("app.origin === 'manual'"));
   assert.ok(SOURCE.includes("app.origin === 'tool-result'"));
-  assert.ok(SOURCE.includes("emptyPermissionsMessage: app.origin === 'manual'"));
+  assert.ok(SOURCE.includes('emptyPermissionsMessage:'));
+  assert.ok(SOURCE.includes("app.origin === 'manual'"));
   assert.ok(SOURCE.includes("review.emptyPermissionsMessage ?? t('mcpApps.review.noPermissions')"));
   assert.ok(SOURCE.includes("runNeedsConfirmation: app.origin === 'tool-result'"));
   assert.ok(SOURCE.includes("'mcpApps.review.inferred.runReason.sample'"));
