@@ -173,12 +173,21 @@ export function useConnectedApps(): ConnectedAppsData {
   const [appTokenDraft, setAppTokenDraft] = useState<Record<string, string>>({});
   const [appTokenBusy, setAppTokenBusy] = useState<string | null>(null);
   const [appTokenError, setAppTokenError] = useState('');
+  // Each read owns its commits; stale IPC completions must not overwrite newer UI.
+  const mountedRef = useRef(false);
+  const appsRequestRef = useRef(0);
+  const composioRequestRef = useRef(0);
+  const composioPollRequestRef = useRef(0);
+  const composioConnectionRequestRef = useRef(0);
 
   // M7: load the connected-apps catalog + auth status (IPC 'apps:list').
   // v0.67b: the loading flag covers the first load only (and a retry
   // after a failed first load); the error is cleared when such a load
   // starts so the view shows loading instead of a stale error.
   const loadConnectedApps = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++appsRequestRef.current;
+    const isCurrent = () => mountedRef.current && appsRequestRef.current === requestId;
     const showLoading = !appsLoadedOnce.current;
     if (showLoading) {
       setAppsLoading(true);
@@ -186,15 +195,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const list = await callOpenBot<ConnectedAppView[]>('apps:list', 'listConnectedApps');
+      if (!isCurrent()) return;
       if (list) {
         setConnectedApps(list);
         setAppsError('');
       }
       appsLoadedOnce.current = true;
     } catch {
+      if (!isCurrent()) return;
       setAppsError(t('settings.appsLoadError'));
     } finally {
-      if (showLoading) setAppsLoading(false);
+      if (isCurrent() && showLoading) setAppsLoading(false);
     }
   };
 
@@ -241,6 +252,9 @@ export function useConnectedApps(): ConnectedAppsData {
   // Every mutation refreshes `apps:list` too, because enabling or
   // disabling Composio registers or unregisters apps in the catalog.
   const loadComposioState = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++composioRequestRef.current;
+    const isCurrent = () => mountedRef.current && composioRequestRef.current === requestId;
     const showLoading = !composioLoadedOnce.current;
     if (showLoading) {
       setComposioLoading(true);
@@ -248,15 +262,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const state = await callOpenBot<ComposioStateView>('composio:get-state', 'getComposioState');
+      if (!isCurrent()) return;
       if (state) {
         setComposioState(state);
         setComposioError('');
       }
       composioLoadedOnce.current = true;
     } catch {
+      if (!isCurrent()) return;
       setComposioError(t('settings.composioLoadError'));
     } finally {
-      if (showLoading) setComposioLoading(false);
+      if (isCurrent() && showLoading) setComposioLoading(false);
     }
   };
 
@@ -264,9 +280,12 @@ export function useConnectedApps(): ConnectedAppsData {
   // toolkits — ONLY when the user presses the button (see the note
   // at the state above).
   const refreshComposioConnectionStatus = async () => {
+    if (!mountedRef.current) return;
     if (!composioState) return;
     const enabled = composioState.apps.filter((a) => a.enabled).map((a) => a.toolkit);
     if (enabled.length === 0) return;
+    const requestId = ++composioConnectionRequestRef.current;
+    const isCurrent = () => mountedRef.current && composioConnectionRequestRef.current === requestId;
     setComposioConnectionChecking(true);
     setComposioConnectionError('');
     try {
@@ -275,11 +294,13 @@ export function useConnectedApps(): ConnectedAppsData {
         'getComposioConnectionStatus',
         { toolkits: enabled },
       );
+      if (!isCurrent()) return;
       if (out) setComposioConnectionStatus(out);
     } catch {
+      if (!isCurrent()) return;
       setComposioConnectionError(t('settings.composio.connectionCheckError'));
     } finally {
-      setComposioConnectionChecking(false);
+      if (isCurrent()) setComposioConnectionChecking(false);
     }
   };
 
@@ -289,6 +310,9 @@ export function useConnectedApps(): ConnectedAppsData {
   // (e.g. a missing key on manual poll) surface via composioPollError
   // instead of crashing the screen.
   const loadComposioPollStatus = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++composioPollRequestRef.current;
+    const isCurrent = () => mountedRef.current && composioPollRequestRef.current === requestId;
     const showLoading = !composioPollLoadedOnce.current;
     if (showLoading) {
       setComposioPollLoading(true);
@@ -296,15 +320,17 @@ export function useConnectedApps(): ConnectedAppsData {
     }
     try {
       const statuses = await callOpenBot<ComposioPollStatusView[]>('composio:get-poll-status', 'getComposioPollStatus');
+      if (!isCurrent()) return;
       if (statuses) {
         setComposioPollStatus(statuses);
         setComposioPollError('');
       }
       composioPollLoadedOnce.current = true;
     } catch {
+      if (!isCurrent()) return;
       setComposioPollError(t('settings.composioPoll.loadError'));
     } finally {
-      if (showLoading) setComposioPollLoading(false);
+      if (isCurrent() && showLoading) setComposioPollLoading(false);
     }
   };
 
@@ -348,6 +374,12 @@ export function useConnectedApps(): ConnectedAppsData {
   };
 
   const applyComposioState = async (next: ComposioStateView | null) => {
+    if (!mountedRef.current) return;
+    // Connection status belongs to the enabled-toolkit set in this state.
+    // Drop any in-flight check and its old result when that set changes.
+    composioConnectionRequestRef.current += 1;
+    setComposioConnectionChecking(false);
+    setComposioConnectionStatus(null);
     if (next) setComposioState(next);
     await loadConnectedApps();
   };
@@ -423,29 +455,38 @@ export function useConnectedApps(): ConnectedAppsData {
     setComposioError('');
     try {
       const state = await callOpenBot<ComposioStateView>('composio:set-user-id', 'setComposioUserId', composioUserIdDraft);
+      if (!mountedRef.current) return;
       setComposioUserIdDraft('');
       // v0.89c: changing the user id = changing the account, so the old connection status no longer applies.
+      composioConnectionRequestRef.current += 1;
+      setComposioConnectionChecking(false);
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      if (mountedRef.current) setComposioBusy(false);
     }
   };
 
   const clearComposioUserId = async () => {
+    if (!mountedRef.current) return;
     setComposioBusy(true);
     setComposioError('');
     try {
       const state = await callOpenBot<ComposioStateView>('composio:clear-user-id', 'clearComposioUserId');
-      // v0.89c: back to 'local-user' — the old connection status no longer applies.
+      if (!mountedRef.current) return;
+      // Returning to 'local-user' invalidates checks against the previous account.
+      composioConnectionRequestRef.current += 1;
+      setComposioConnectionChecking(false);
       setComposioConnectionStatus(null);
       if (state) setComposioState(state);
     } catch (e) {
+      if (!mountedRef.current) return;
       setComposioError(e instanceof Error ? e.message : t('settings.saveError'));
     } finally {
-      setComposioBusy(false);
+      if (mountedRef.current) setComposioBusy(false);
     }
   };
 
@@ -486,9 +527,17 @@ export function useConnectedApps(): ConnectedAppsData {
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadConnectedApps();
     void loadComposioState();
     void loadComposioPollStatus();
+    return () => {
+      mountedRef.current = false;
+      appsRequestRef.current += 1;
+      composioRequestRef.current += 1;
+      composioPollRequestRef.current += 1;
+      composioConnectionRequestRef.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
