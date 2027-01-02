@@ -128,7 +128,7 @@ export default function ConversationV112Panel(props: ConversationV112PanelProps)
   return (
     <div className="conv-v112-panel-shell">
       <span style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0, 0, 0, 0)', whiteSpace: 'nowrap', border: 0 }} role="status" aria-live="polite" aria-atomic="true">
-        {loading ? t('convV112.loading') : ''}
+        {loading ? t('convV112.loading') : loadError ? '' : !state ? t('convV112.empty') : ''}
       </span>
       {renderPanel()}
     </div>
