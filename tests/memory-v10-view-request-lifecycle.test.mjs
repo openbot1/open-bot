@@ -20,7 +20,7 @@ test('Memory v10 aggregate load is last-request-wins for the current bot', () =>
 test('Memory v10 recall results are scoped to bot, query, and as-of filter', () => {
   assert.ok(source.includes('const recallGenerationRef = useRef(0);'));
   assert.ok(source.includes('activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && recallAsOfRef.current.trim() === targetAsOf && recallGenerationRef.current === requestId'));
-  assert.ok(source.includes('if (isCurrent()) setSearching(\'\');'));
+  assert.ok(source.includes("if (isCurrent() && searchingRef.current === 'recall')"));
   assert.match(source, /recallGenerationRef\.current \+= 1;[\s\S]*setRecallHits\(\[\]\);\s*\}, \[recallQuery, recallAsOf\]\);/);
 });
 
@@ -37,6 +37,11 @@ test('Memory v10 quarantine and rollback completions are scoped to current bot/a
   assert.ok(source.includes('const isCurrent = beginAction(`rollback:${blockId}`, targetBotId);'));
   assert.ok(source.includes('actionGenerationRef.current[key] === requestId'));
   assert.ok(source.includes('if (isCurrent()) setError(redactErrorMessage(err, t(\'common.error\', { message: t(\'memoryV10.statsTitle\') })));'));
+});
+
+test('Memory v10 recall and timeline completion only clear their own visible searching status', () => {
+  assert.ok(source.includes("if (isCurrent() && searchingRef.current === 'recall')"));
+  assert.ok(source.includes("if (isCurrent() && searchingRef.current === 'timeline')"));
 });
 
 test('Memory v10 independent quarantine and rollback actions do not invalidate each other or clear a newer status', () => {
