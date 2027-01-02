@@ -384,7 +384,14 @@ export default function TeamView({ bots, onBack }: Props) {
   const applyImport = async (bundle: TeamBundleView, overwrite: boolean) => {
     // Bundle application changes shared team/bot configuration; serialize it
     // with membership and share mutations so an older snapshot cannot win.
-    if (!beginTeamMutation()) return;
+    if (!beginTeamMutation()) {
+      // Keep a conflict-confirmation dialog open so the user can retry.
+      // A conflict-free import reports its busy/error state through the banner.
+      if (actionMountedRef.current) {
+        setError(t('team.importError', { error: t('team.loadError') }));
+      }
+      return;
+    }
     setImportPending(null);
     setBusy('portable-import');
     setError('');
