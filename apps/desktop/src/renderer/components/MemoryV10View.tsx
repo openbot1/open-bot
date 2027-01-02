@@ -180,7 +180,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
     } catch (err) {
       if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      if (isCurrent()) {
+      if (isCurrent() && searchingRef.current === 'recall') {
         searchingRef.current = '';
         setSearching('');
       }
@@ -202,7 +202,7 @@ export default function MemoryV10View({ bots, botId, onSelectBot }: Props) {
     } catch (err) {
       if (isCurrent()) setError(redactErrorMessage(err, t('common.error', { message: t('memoryV10.statsTitle') })));
     } finally {
-      if (isCurrent()) {
+      if (isCurrent() && searchingRef.current === 'timeline') {
         searchingRef.current = '';
         setSearching('');
       }
