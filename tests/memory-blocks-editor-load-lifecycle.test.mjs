@@ -33,3 +33,14 @@ test('Memory Blocks invalidates pending reads and resets selection on bot change
 test('Memory Blocks clears stale history and loading when no block is selected', () => {
   assert.match(source, /if \(selected\) \{\s*void loadHistory\(selected\);\s*\} else \{\s*historyLoadGenerationRef\.current \+= 1;\s*setHistory\(\[\]\);\s*setHistoryLoading\(false\);\s*setHistoryAvailable\(true\);/);
 });
+
+test('Memory Blocks create/save/delete/restore mutations cannot write into a different bot or block view', () => {
+  for (const marker of [
+    'const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;',
+    'if (!isActiveBot(targetBotId)) return;',
+    'const isCurrent = () => isActiveBot(targetBotId) && selectedIdRef.current === targetBlockId;',
+    'if (!isCurrent()) return;',
+    "if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.deleteError')));",
+    "if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.restoreError')));",
+  ]) assert.ok(source.includes(marker), 'missing Memory Blocks mutation guard: ' + marker);
+});
