@@ -30,7 +30,7 @@ sources: [chat:session-1]
 verified:
   by: user
   at: 1794000000000
-stale_after: 2027-01-01
+stale_after: 2099-01-01
 code_refs: [packages/core/src/memory/v21/types.ts]
 ---
 
@@ -135,7 +135,7 @@ test('v21 converter: conversionFooterV21 lists metadata that would be lost', () 
   assert.match(footer, /type goc: fact/);
   assert.match(footer, /sources: chat:session-1/);
   assert.match(footer, /verified: user @/);
-  assert.match(footer, /stale_after: 2027-01-01/);
+  assert.match(footer, /stale_after: 2099-01-01/);
   assert.match(footer, /code_refs: packages\/core\/src\/memory\/v21\/types\.ts/);
   const plain = conversionFooterV21({ ...sampleRecord(), type: 'note', sources: [], verified: undefined, staleAfter: undefined, codeRefs: [] });
   assert.equal(plain, '');
