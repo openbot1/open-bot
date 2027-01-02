@@ -10,7 +10,7 @@
  * Props follow the MemoryView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Memory blocks" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type { BotConfigLike, MemoryBlockView, MemoryConsolidateView } from '../types';
@@ -39,9 +39,28 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   const [shareTargetId, setShareTargetId] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const mutationGenerationRef = useRef(0);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      mutationGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setBlocks([]);
       setConsolidateStatus(null);
       setLoading(false);
@@ -54,16 +73,22 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         window.openBot.listMemoryBlocks({ botId: id, includeDetached: true }),
         window.openBot.consolidateMemory({ botId: id, action: 'status' }),
       ]);
+      if (!isCurrent()) return;
       setBlocks(list);
       setConsolidateStatus(status);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    mutationGenerationRef.current += 1;
+    setEditingId('');
+    setConfirmDeleteId('');
+    setShareTargetId('');
+    setNotice('');
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
@@ -74,22 +99,26 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   };
 
   const create = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const created = await window.openBot.createMemoryBlock({
-        botId: activeBot.id,
+        botId: targetBotId,
         label: newLabel.trim(),
         description: newDescription.trim(),
         content: newContent,
       });
+      if (!isCurrent()) return;
       setBlocks((prev) => [...prev, created].sort((a, b) => a.label.localeCompare(b.label)));
       setNewLabel('');
       setNewDescription('');
       setNewContent('');
       setNotice(t('memoryBlock.created'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.createError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.createError')));
     }
   };
 
@@ -103,30 +132,38 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
   };
 
   const saveEdit = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const limit = Number(editCharLimit);
       const updated = await window.openBot.updateMemoryBlock({
-        botId: activeBot.id,
+        botId: targetBotId,
         id: block.id,
         content: editContent,
         description: editDescription,
         ...(Number.isFinite(limit) && limit > 0 ? { charLimit: Math.floor(limit) } : {}),
       });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setEditingId('');
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
-      const res = await window.openBot.deleteMemoryBlock({ botId: activeBot.id, id: block.id });
+      const res = await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
+      if (!isCurrent()) return;
       if (res.deleted) {
         setBlocks((prev) => prev.filter((b) => b.id !== block.id));
         setNotice(t('memoryBlock.deleted'));
@@ -134,33 +171,40 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
         setError(t('memoryBlock.deleteError'));
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.deleteError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.deleteError')));
     } finally {
-      setConfirmDeleteId('');
+      if (isCurrent()) setConfirmDeleteId('');
     }
   };
 
   const toggleAttach = async (block: MemoryBlockView, attached: boolean) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const updated = attached
-        ? await window.openBot.detachMemoryBlock({ botId: activeBot.id, blockId: block.id })
-        : await window.openBot.attachMemoryBlock({ botId: activeBot.id, blockId: block.id });
+        ? await window.openBot.detachMemoryBlock({ botId: targetBotId, blockId: block.id })
+        : await window.openBot.attachMemoryBlock({ botId: targetBotId, blockId: block.id });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(attached ? t('memoryBlock.detachedMsg') : t('memoryBlock.attachedMsg'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
   const share = async (block: MemoryBlockView, all: boolean) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
       if (all) {
         await window.openBot.shareMemoryBlock({
-          botId: activeBot.id,
+          botId: targetBotId,
           blockId: block.id,
           all: true,
           botIds: bots.map((b) => b.id),
@@ -168,50 +212,62 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       } else {
         if (!shareTargetId) return;
         await window.openBot.shareMemoryBlock({
-          botId: activeBot.id,
+          botId: targetBotId,
           blockId: block.id,
           targetBotId: shareTargetId,
         });
       }
+      if (!isCurrent()) return;
       setNotice(t('memoryBlock.sharedMsg'));
-      refresh();
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
   const toggleReadOnly = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const updated = await window.openBot.setMemoryBlockReadOnly({
-        botId: activeBot.id,
+        botId: targetBotId,
         id: block.id,
         readOnly: !block.readOnly,
       });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setNotice(t('memoryBlock.updated'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     }
   };
 
   const exportAll = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
-      const res = await window.openBot.exportMemoryBlocks({ botId: activeBot.id });
-      setNotice(t('memoryBlock.exported', { count: res.files.length, dir: res.dir }));
+      const res = await window.openBot.exportMemoryBlocks({ botId: targetBotId });
+      if (isCurrent()) setNotice(t('memoryBlock.exported', { count: res.files.length, dir: res.dir }));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.exportError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.exportError')));
     }
   };
 
   const importAll = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
-      const res = await window.openBot.importMemoryBlocks({ botId: activeBot.id });
+      const res = await window.openBot.importMemoryBlocks({ botId: targetBotId });
+      if (!isCurrent()) return;
       setNotice(
         t('memoryBlock.imported', {
           imported: res.blocks.imported,
@@ -219,17 +275,21 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           skipped: res.blocks.skipped,
         }),
       );
-      refresh();
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.importError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.importError')));
     }
   };
 
   const runConsolidate = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;
     setError('');
     try {
-      const res = await window.openBot.consolidateMemory({ botId: activeBot.id, action: 'run' });
+      const res = await window.openBot.consolidateMemory({ botId: targetBotId, action: 'run' });
+      if (!isCurrent()) return;
       setConsolidateStatus(res);
       setNotice(
         t('memoryBlock.consolidateDone', {
@@ -239,9 +299,9 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
           archived: res.archived ?? 0,
         }),
       );
-      refresh();
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlock.consolidateError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.consolidateError')));
     }
   };
 
