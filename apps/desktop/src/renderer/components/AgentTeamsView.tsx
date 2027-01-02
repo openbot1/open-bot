@@ -193,11 +193,11 @@ export default function AgentTeamsView({ onBack }: Props) {
                 {t('teamsV109.tasksDone', { done: selected.tasksDone, total: selected.tasksTotal })}
               </p>
               {detailLoading ? (
-                <p role="status" aria-live="polite">{t('teamsV109.loading')}</p>
+                <p>{t('teamsV109.loading')}</p>
               ) : detailError ? (
                 <p role="alert" aria-live="assertive">{detailError}</p>
               ) : !detail ? (
-                <p role="status" aria-live="polite">{t('teamsV109.loading')}</p>
+                <p>{t('teamsV109.loading')}</p>
               ) : (
                 <div>
                   <h4>{t('teamsV109.teammates')}</h4>
