@@ -10,7 +10,7 @@
  * Props follow the GraphView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Evolving notes" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -96,14 +96,50 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   const [showTimeline, setShowTimeline] = useState(false);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const selectedBotIdRef = useRef<string | null>(botId);
+  const selectedNoteIdRef = useRef(selectedId);
+  const queryRef = useRef(query);
+  const orphansOnlyRef = useRef(orphansOnly);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const searchGenerationRef = useRef(0);
+  const detailGenerationRef = useRef(0);
+  const suggestionsGenerationRef = useRef(0);
+  const graphGenerationRef = useRef(0);
+  const timelineGenerationRef = useRef(0);
+  const benchmarkGenerationRef = useRef(0);
+  selectedBotIdRef.current = botId;
+  selectedNoteIdRef.current = selectedId;
+  queryRef.current = query;
+  orphansOnlyRef.current = orphansOnly;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      searchGenerationRef.current += 1;
+      detailGenerationRef.current += 1;
+      suggestionsGenerationRef.current += 1;
+      graphGenerationRef.current += 1;
+      timelineGenerationRef.current += 1;
+      benchmarkGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || selectedBotIdRef.current !== id) return;
+    const targetOrphansOnly = orphansOnlyRef.current;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === id && orphansOnlyRef.current === targetOrphansOnly && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setNotes([]);
       setStats(null);
       setConflicts([]);
       setGraph(null);
       setTimeline([]);
+      selectedNoteIdRef.current = '';
       setSelected(null);
       setSelectedId('');
       setSearchHits(null);
@@ -114,9 +150,10 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
     setError('');
     try {
       const [list, conflictsRes] = await Promise.all([
-        window.openBot.listMemoryNotes({ botId: id, orphans: orphansOnly }),
+        window.openBot.listMemoryNotes({ botId: id, orphans: targetOrphansOnly }),
         window.openBot.reviewMemoryNoteConflicts({ botId: id, action: 'list' }),
       ]);
+      if (!isCurrent()) return;
       if ('notes' in list) {
         setNotes(list.notes);
         setStats(list.stats);
@@ -126,30 +163,53 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
       }
       setConflicts(conflictsRes.conflicts ?? []);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    searchGenerationRef.current += 1;
+    detailGenerationRef.current += 1;
+    suggestionsGenerationRef.current += 1;
+    graphGenerationRef.current += 1;
+    timelineGenerationRef.current += 1;
+    setSearchHits(null);
+    setSelected(null);
+    selectedNoteIdRef.current = '';
+    setSelectedId('');
+    setSuggestions([]);
+    setGraph(null);
+    setTimeline([]);
+    setShowGraph(false);
+    setShowTimeline(false);
     void load(botId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botId, orphansOnly]);
 
+  useEffect(() => {
+    searchGenerationRef.current += 1;
+    setSearchHits(null);
+  }, [query]);
+
   const reload = () => load(botId);
 
   const doSearch = async () => {
-    if (!botId || query.trim() === '') {
+    const targetBotId = selectedBotIdRef.current;
+    const targetQuery = queryRef.current.trim();
+    if (!mountedRef.current || !targetBotId || targetQuery === '') {
       setSearchHits(null);
       return;
     }
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === targetBotId && queryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
     setError('');
     try {
-      const result = await window.openBot.searchMemoryNotes({ botId, query: query.trim() });
-      setSearchHits(result.hits);
+      const result = await window.openBot.searchMemoryNotes({ botId: targetBotId, query: targetQuery });
+      if (isCurrent()) setSearchHits(result.hits);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -180,27 +240,35 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doSelect = async (id: string) => {
-    if (!botId) return;
+    const targetBotId = selectedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++detailGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === targetBotId && selectedNoteIdRef.current === id && detailGenerationRef.current === requestId;
+    selectedNoteIdRef.current = id;
     setSelectedId(id);
     setSuggestions([]);
     setRevisitText('');
     setError('');
     try {
-      const detail = await window.openBot.getMemoryNote({ botId, noteId: id, includeVersions: true });
-      setSelected(detail);
+      const detail = await window.openBot.getMemoryNote({ botId: targetBotId, noteId: id, includeVersions: true });
+      if (isCurrent()) setSelected(detail);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
   const doSuggestLinks = async () => {
-    if (!botId || !selectedId) return;
+    const targetBotId = selectedBotIdRef.current;
+    const targetNoteId = selectedNoteIdRef.current;
+    if (!mountedRef.current || !targetBotId || !targetNoteId) return;
+    const requestId = ++suggestionsGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === targetBotId && selectedNoteIdRef.current === targetNoteId && suggestionsGenerationRef.current === requestId;
     setError('');
     try {
-      const result = await window.openBot.suggestMemoryNoteLinks({ botId, noteId: selectedId });
-      setSuggestions(result.suggestions);
+      const result = await window.openBot.suggestMemoryNoteLinks({ botId: targetBotId, noteId: targetNoteId });
+      if (isCurrent()) setSuggestions(result.suggestions);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
@@ -291,47 +359,58 @@ export default function MemoryNotesView({ bots, botId, onSelectBot }: Props) {
   };
 
   const doToggleGraph = async () => {
-    if (!botId) return;
+    const targetBotId = selectedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
     if (showGraph) {
       setShowGraph(false);
       return;
     }
+    const requestId = ++graphGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === targetBotId && graphGenerationRef.current === requestId;
     setError('');
     try {
-      const g = await window.openBot.getMemoryNotesGraph({ botId });
+      const g = await window.openBot.getMemoryNotesGraph({ botId: targetBotId });
+      if (!isCurrent()) return;
       setGraph(g);
       setShowGraph(true);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
   const doToggleTimeline = async () => {
-    if (!botId) return;
+    const targetBotId = selectedBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
     if (showTimeline) {
       setShowTimeline(false);
       return;
     }
+    const requestId = ++timelineGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedBotIdRef.current === targetBotId && timelineGenerationRef.current === requestId;
     setError('');
     try {
-      const res = await window.openBot.getMemoryNotesTimeline({ botId });
+      const res = await window.openBot.getMemoryNotesTimeline({ botId: targetBotId });
+      if (!isCurrent()) return;
       setTimeline(res.events);
       setShowTimeline(true);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     }
   };
 
   const doBenchmark = async () => {
+    if (!mountedRef.current || benchRunning) return;
+    const requestId = ++benchmarkGenerationRef.current;
+    const isCurrent = () => mountedRef.current && benchmarkGenerationRef.current === requestId;
     setBenchRunning(true);
     setError('');
     try {
       const result = await window.openBot.runMemoryNotesBenchmark({ seed: 10101, personas: 10, topK: 10 });
-      if ('metrics' in result) setBenchmark(result);
+      if (isCurrent() && 'metrics' in result) setBenchmark(result);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('notes.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('notes.loadError')));
     } finally {
-      setBenchRunning(false);
+      if (isCurrent()) setBenchRunning(false);
     }
   };
 
