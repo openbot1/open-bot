@@ -18,6 +18,7 @@
  */
 
 import type { AnyConversationEvent, ConversationState } from '@open-bot/core';
+import { useId } from 'react';
 import { useT } from '../i18n/useT';
 
 export interface ConversationV112PanelProps {
@@ -59,27 +60,30 @@ export function formatConversationV112EventLine(event: AnyConversationEvent): st
 
 export default function ConversationV112Panel(props: ConversationV112PanelProps) {
   const t = useT();
+  const panelHeadingId = useId();
   const { state, events, loading, loadError } = props;
 
   if (loading) {
-    return <div className="conv-v112-panel"><p>{t('convV112.loading')}</p></div>;
+    return <div className="conv-v112-panel" role="status" aria-live="polite"><p>{t('convV112.loading')}</p></div>;
   }
   if (loadError) {
     return (
       <div className="conv-v112-panel">
-        <p>{t('convV112.loadError')}</p>
-        <p>{loadError}</p>
+        <div role="alert">
+          <p>{t('convV112.loadError')}</p>
+          <p>{loadError}</p>
+        </div>
         {props.onRefresh ? <button type="button" onClick={props.onRefresh}>{t('convV112.retry')}</button> : null}
       </div>
     );
   }
   if (!state) {
-    return <div className="conv-v112-panel"><p>{t('convV112.empty')}</p></div>;
+    return <div className="conv-v112-panel" role="status"><p>{t('convV112.empty')}</p></div>;
   }
 
   return (
-    <div className="conv-v112-panel">
-      <h2>{t('convV112.title')}</h2>
+    <div className="conv-v112-panel" role="region" aria-labelledby={panelHeadingId}>
+      <h2 id={panelHeadingId}>{t('convV112.title')}</h2>
       <p>{t('convV112.subtitle')}</p>
       <dl>
         <dt>{t('convV112.status')}</dt>
