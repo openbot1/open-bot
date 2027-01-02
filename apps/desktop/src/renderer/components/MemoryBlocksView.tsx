@@ -175,7 +175,6 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
     } finally {
       finish();
     }
-    }
   };
 
   const remove = async (block: MemoryBlockView) => {
@@ -221,7 +220,6 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
     } finally {
       finish();
     }
-    }
   };
 
   const share = async (block: MemoryBlockView, all: boolean) => {
@@ -255,7 +253,6 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
     } finally {
       finish();
     }
-    }
   };
 
   const toggleReadOnly = async (block: MemoryBlockView) => {
@@ -278,7 +275,6 @@ export default function MemoryBlocksView({ bots, botId, onSelectBot }: Props) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlock.saveError')));
     } finally {
       finish();
-    }
     }
   };
 
