@@ -14,7 +14,7 @@
  * over the existing `memory:*`, `memory-blocks:*`, `memory-v3:*` and
  * `memory-v5:*` IPC channels — no new backend needed.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -75,11 +75,27 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
   const [tiers, setTiers] = useState<ReadonlySet<MemoryTier>>(() => new Set(MEMORY_TIERS));
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef<string | null>(null);
+  const loadGenerationRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  activeBotIdRef.current = activeBot?.id ?? null;
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setEvents([]);
       setLoading(false);
       return;
@@ -92,32 +108,35 @@ export default function MemoryTimelineView({ bots, botId, onSelectBot }: Props) 
         window.openBot.listMemories({ botId: id, limit: 500 }),
         window.openBot.listMemoryBlocks({ botId: id }),
       ]);
+      if (!isCurrent()) return;
       // Consolidation runs and per-block version history are
       // best-effort: a failure there must not hide entries/blocks.
       const runs = await window.openBot
         .getMemoryV5Health({ botId: id })
         .then((res) => res.recentConsolidationRuns)
         .catch(() => []);
+      if (!isCurrent()) return;
       const versionsByBlock: Record<string, MemoryV3BlockVersionView[]> = {};
       await Promise.all(
         blocks.map(async (block) => {
+          if (!isCurrent()) return;
           try {
             const list = await window.openBot.getMemoryV3BlockHistory({
               botId: id,
               action: 'list',
               block: block.label,
             });
-            if (Array.isArray(list)) versionsByBlock[block.label] = list;
+            if (isCurrent() && Array.isArray(list)) versionsByBlock[block.label] = list;
           } catch {
             /* No history for this block — the timeline still shows the block itself. */
           }
         }),
       );
-      setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));
+      if (isCurrent()) setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.timeline.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.timeline.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
