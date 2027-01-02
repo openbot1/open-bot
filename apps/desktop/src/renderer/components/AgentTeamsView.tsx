@@ -148,6 +148,9 @@ export default function AgentTeamsView({ onBack }: Props) {
 
   return (
     <div>
+      <span className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+        {loading || detailLoading ? t('teamsV109.loading') : ''}
+      </span>
       <button type="button" onClick={onBack}>
         {t('teamsV109.back')}
       </button>
@@ -156,7 +159,7 @@ export default function AgentTeamsView({ onBack }: Props) {
         {t('teamsV109.refresh')}
       </button>
       {loading ? (
-        <p role="status" aria-live="polite">{t('teamsV109.loading')}</p>
+        <p>{t('teamsV109.loading')}</p>
       ) : error ? (
         <p role="alert" aria-live="assertive">{error}</p>
       ) : teams.length === 0 ? (
