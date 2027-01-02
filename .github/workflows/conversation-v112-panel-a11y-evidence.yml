@@ -1,0 +1,109 @@
+name: Conversation v1.12 panel real-Electron AX evidence
+# Re-run the exact-head screenshot/AX capture after every branch update, including restacks.
+
+on:
+  push:
+    branches:
+      - a11y/conversation-v112-panel-announced-states-20270102
+    paths:
+      - "apps/desktop/src/renderer/components/ConversationV112Panel.tsx"
+      - "tests/conversation-v112-panel-a11y.test.mjs"
+      - "tests/conversation-v112-panel-real-electron-a11y.test.mjs"
+      - "tests/fixtures/conversation-v112-panel-a11y-harness.tsx"
+      - ".github/workflows/conversation-v112-panel-a11y-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: conversation-v112-panel-a11y-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-electron-ax:
+    name: Conversation v1.12 desktop/phone screenshots and Chromium AX tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact branch head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact checked-out revision
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.sha }}
+        run: |
+          actual="$(git rev-parse HEAD)"
+          echo "Checked out: $actual"
+          echo "Expected branch head: $EXPECTED_HEAD"
+          test "$actual" = "$EXPECTED_HEAD"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies and Electron runtime
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+      - name: Install Linux Electron/display dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Run real Electron Conversation v1.12 accessibility test and capture evidence
+        env:
+          CONVERSATION_V112_AX_EVIDENCE: "1"
+          CONVERSATION_V112_AX_EVIDENCE_HEAD_SHA: ${{ github.sha }}
+        run: xvfb-run -a node --test tests/conversation-v112-panel-real-electron-a11y.test.mjs
+      - name: Verify exact-head screenshots, AX trees and manifest
+        if: always()
+        shell: bash
+        env:
+          EXPECTED_HEAD: ${{ github.sha }}
+        run: |
+          directory="artifacts/ui-acceptance/conversation-v112-panel"
+          for state in loading error empty populated; do
+            for viewport in desktop-1440x900 mobile-390x844; do
+              test -s "$directory/$state-$viewport.png" || {
+                echo "::error::Missing screenshot: $state-$viewport.png"
+                exit 1
+              }
+              test -s "$directory/$state-$viewport-ax.json" || {
+                echo "::error::Missing AX snapshot: $state-$viewport-ax.json"
+                exit 1
+              }
+            done
+          done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/conversation-v112-panel/conversation-v112-panel-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('Conversation evidence does not match the exact branch head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Evidence was not captured in real Electron');
+          const expected = ['loading', 'error', 'empty', 'populated'];
+          for (const state of expected) {
+            const entries = evidence.states.filter((item) => item.state === state);
+            if (entries.length !== 2) throw new Error('Expected desktop and phone AX evidence for ' + state);
+            for (const item of entries) {
+              if (item.axNodeCount < 1) throw new Error('AX tree is empty for ' + state + '/' + item.viewport);
+              if (state === 'loading' && item.statusCount !== 1) throw new Error('Loading must expose one status node');
+              if (state === 'error' && item.alertCount !== 1) throw new Error('Error must expose one alert node');
+              if (state === 'empty' && item.statusCount !== 1) throw new Error('Empty state must expose one status node');
+              if (state === 'populated' && item.namedRegionCount < 1) throw new Error('Populated panel must expose a named region');
+            }
+          }
+          console.log('Verified Conversation v1.12 desktop/phone screenshots and AX snapshots:', evidence.headSha);
+          NODE
+      - name: Upload Conversation v1.12 screenshots and AX evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: conversation-v112-panel-real-electron-ax-evidence
+          path: artifacts/ui-acceptance/conversation-v112-panel/*
+          if-no-files-found: error
+          retention-days: 14
