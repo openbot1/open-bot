@@ -25,6 +25,8 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [viewLoading, setViewLoading] = useState(false);
   // Ignore slow readSkill responses after another skill is opened, the panel closes, or the view unmounts.
   const skillReadSequenceRef = useRef(0);
+  const listLoadRequestRef = useRef(0);
+  const mountedRef = useRef(false);
   // v0.66b: form to install a new skill from pasted text.
   const [installName, setInstallName] = useState('');
   const [installContent, setInstallContent] = useState('');
@@ -33,19 +35,27 @@ export default function SkillsView({ onBack }: { onBack: () => void }) {
   const [installSuccess, setInstallSuccess] = useState('');
 
   const load = async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++listLoadRequestRef.current;
+    const isCurrent = () => mountedRef.current && listLoadRequestRef.current === requestId;
     setLoading(true);
     try {
-      setSkills(await window.openBot.listSkills());
+      const nextSkills = await window.openBot.listSkills();
+      if (!isCurrent()) return;
+      setSkills(nextSkills);
       setError('');
     } catch (e) {
-      setError(String(redactDisplayValue(e instanceof Error ? e.message : t('skills.loadError'))));
+      if (isCurrent()) setError(String(redactDisplayValue(e instanceof Error ? e.message : t('skills.loadError'))));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
   useEffect(() => {
+    mountedRef.current = true;
     void load();
     return () => {
+      mountedRef.current = false;
+      listLoadRequestRef.current += 1;
       skillReadSequenceRef.current += 1;
     };
   }, []);
