@@ -245,6 +245,8 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const authLoadedOnce = useRef(false);
   const authRequestRef = useRef(0);
   const authMountedRef = useRef(true);
+  const settingsMountedRef = useRef(false);
+  const settingsReadGenerationRef = useRef<Record<string, number>>({});
   const [authError, setAuthError] = useState('');
   const [registryLoading, setRegistryLoading] = useState(true);
   const registryLoadedOnce = useRef(false);
@@ -350,11 +352,24 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // newest reload the sole owner of Settings auth state.
   useEffect(() => {
     authMountedRef.current = true;
+    settingsMountedRef.current = true;
     return () => {
       authMountedRef.current = false;
       authRequestRef.current += 1;
+      settingsMountedRef.current = false;
+      for (const key of Object.keys(settingsReadGenerationRef.current)) {
+        settingsReadGenerationRef.current[key] = (settingsReadGenerationRef.current[key] ?? 0) + 1;
+      }
     };
   }, []);
+
+  // Keep one generation per section: refreshing Vault must not invalidate an
+  // independent Engines or Usage read, while unmount invalidates every section.
+  const beginSettingsRead = (key: string): (() => boolean) => {
+    const requestId = (settingsReadGenerationRef.current[key] ?? 0) + 1;
+    settingsReadGenerationRef.current[key] = requestId;
+    return () => settingsMountedRef.current && settingsReadGenerationRef.current[key] === requestId;
+  };
 
   // v0.68c: the identities list is the auth section's load signal —
   // profile and OAuth-provider failures remain optional; only the identity
@@ -504,6 +519,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * of silently leaving the track selector on its default.
    */
   const loadUpdateStatus = async () => {
+    const isCurrent = beginSettingsRead('updateStatus');
     const showLoading = !updateStatusLoadedOnce.current;
     if (showLoading) {
       setUpdateStatusLoading(true);
@@ -511,6 +527,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<UpdateStatusView>('updates:get-status', 'getUpdateStatus');
+      if (!isCurrent()) return;
       if (res) {
         setUpdateStatus(res);
         setUpdateTrack(res.track);
@@ -520,9 +537,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setUpdateStatusError(t('settings.updateStatusLoadError'));
       }
     } catch {
-      setUpdateStatusError(t('settings.updateStatusLoadError'));
+      if (isCurrent()) setUpdateStatusError(t('settings.updateStatusLoadError'));
     } finally {
-      if (showLoading) setUpdateStatusLoading(false);
+      if (isCurrent() && showLoading) setUpdateStatusLoading(false);
     }
   };
 
@@ -541,6 +558,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   };
 
   const loadPerf = async () => {
+    const isCurrent = beginSettingsRead('perf');
     const showLoading = !perfLoadedOnce.current;
     if (showLoading) {
       setPerfLoading(true);
@@ -548,6 +566,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await window.openBot.getPerfStats();
+      if (!isCurrent()) return;
       if (res.ok && res.pool) {
         setPerf({
           pool: res.pool as PerfStatsView['pool'],
@@ -559,9 +578,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setPerfError(t('perf.loadError'));
       }
     } catch {
-      setPerfError(t('perf.loadError'));
+      if (isCurrent()) setPerfError(t('perf.loadError'));
     } finally {
-      if (showLoading) setPerfLoading(false);
+      if (isCurrent() && showLoading) setPerfLoading(false);
     }
   };
 
@@ -583,6 +602,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // the new methods yet while the coordinator works on main/preload.
 
   const loadRegistry = async () => {
+    const isCurrent = beginSettingsRead('registry');
     const showLoading = !registryLoadedOnce.current;
     if (showLoading) {
       setRegistryLoading(true);
@@ -590,19 +610,21 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<ModelRegistryView>('models:list', 'listModels');
+      if (!isCurrent()) return;
       if (res) {
         setRegistry(res);
         setRegistryError('');
         registryLoadedOnce.current = true;
       } else setRegistryError(t('settings.modelsLoadError'));
     } catch {
-      setRegistryError(t('settings.modelsLoadError'));
+      if (isCurrent()) setRegistryError(t('settings.modelsLoadError'));
     } finally {
-      if (showLoading) setRegistryLoading(false);
+      if (isCurrent() && showLoading) setRegistryLoading(false);
     }
   };
 
   const loadOllama = async () => {
+    const isCurrent = beginSettingsRead('ollama');
     const showLoading = !ollamaLoadedOnce.current;
     if (showLoading) {
       setOllamaLoading(true);
@@ -610,19 +632,21 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<string[]>('models:ollama-list', 'listOllamaModels');
+      if (!isCurrent()) return;
       if (res) {
         setOllamaModels(res);
         setOllamaError('');
         ollamaLoadedOnce.current = true;
       } else setOllamaError(t('settings.modelsOllamaLoadError'));
     } catch {
-      setOllamaError(t('settings.modelsOllamaLoadError'));
+      if (isCurrent()) setOllamaError(t('settings.modelsOllamaLoadError'));
     } finally {
-      if (showLoading) setOllamaLoading(false);
+      if (isCurrent() && showLoading) setOllamaLoading(false);
     }
   };
 
   const loadApi = async () => {
+    const isCurrent = beginSettingsRead('api');
     const showLoading = !apiLoadedOnce.current;
     if (showLoading) {
       setApiLoading(true);
@@ -631,6 +655,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<ApiStatusView>('api:get', 'getApiStatus');
+      if (!isCurrent()) return;
       if (res) {
         setApiStatus(res);
         setApiPort(res.port);
@@ -643,12 +668,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setApiError(t('settings.apiLoadError'));
       }
     } catch {
-      setApiError(t('settings.apiLoadError'));
+      if (isCurrent()) setApiError(t('settings.apiLoadError'));
     }
+    if (!isCurrent()) return;
     // v0.68c: a failed webhook list used to look exactly like "no
     // webhooks yet" — it now reports its own error line instead.
     try {
       const list = await callOpenBot<WebhookView[]>('api:webhooks-list', 'listWebhooks');
+      if (!isCurrent()) return;
       if (list) {
         setWebhooks(list);
         setWebhooksError('');
@@ -656,13 +683,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setWebhooksError(t('settings.apiWebhooksLoadError'));
       }
     } catch {
-      setWebhooksError(t('settings.apiWebhooksLoadError'));
+      if (isCurrent()) setWebhooksError(t('settings.apiWebhooksLoadError'));
     } finally {
-      if (showLoading) setApiLoading(false);
+      if (isCurrent() && showLoading) setApiLoading(false);
     }
   };
 
   const loadNoStorage = async () => {
+    const isCurrent = beginSettingsRead('noStorage');
     const showLoading = !noStorageLoadedOnce.current;
     if (showLoading) {
       setNoStorageLoading(true);
@@ -670,6 +698,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<{ enabled: boolean }>('vault:get-nostorage', 'getVaultNoStorage');
+      if (!isCurrent()) return;
       if (res) {
         setNoStorage(res.enabled);
         setNoStorageError('');
@@ -678,9 +707,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setNoStorageError(t('settings.vaultNoStorageLoadError'));
       }
     } catch {
-      setNoStorageError(t('settings.vaultNoStorageLoadError'));
+      if (isCurrent()) setNoStorageError(t('settings.vaultNoStorageLoadError'));
     } finally {
-      if (showLoading) setNoStorageLoading(false);
+      if (isCurrent() && showLoading) setNoStorageLoading(false);
     }
   };
 
@@ -691,8 +720,10 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * Settings.
    */
   const loadOnePasswordStatus = async () => {
+    const isCurrent = beginSettingsRead('onePassword');
     try {
       const res = await callOpenBot<OnePasswordBrokerStatusView>('onepassword:status', 'onePasswordStatus');
+      if (!isCurrent()) return;
       if (res) {
         setOnePasswordStatus(redactDisplayValue(res) as OnePasswordBrokerStatusView);
         setOnePasswordError('');
@@ -700,7 +731,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setOnePasswordError(t('settings.onePasswordLoadError'));
       }
     } catch {
-      setOnePasswordError(t('settings.onePasswordLoadError'));
+      if (isCurrent()) setOnePasswordError(t('settings.onePasswordLoadError'));
     }
   };
 
@@ -742,6 +773,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   };
 
   const loadPlugins = async () => {
+    const isCurrent = beginSettingsRead('plugins');
     const showLoading = !pluginsLoadedOnce.current;
     if (showLoading) {
       setPluginsLoading(true);
@@ -752,6 +784,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         'plugins:list',
         'listPlugins',
       );
+      if (!isCurrent()) return;
       if (res) {
         setPlugins(res.plugins);
         setPluginErrors(res.errors.map((item) => ({ ...item, error: safeErrorMessage(item.error, '') })));
@@ -761,9 +794,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setPluginsError(t('settings.pluginsLoadError'));
       }
     } catch {
-      setPluginsError(t('settings.pluginsLoadError'));
+      if (isCurrent()) setPluginsError(t('settings.pluginsLoadError'));
     } finally {
-      if (showLoading) setPluginsLoading(false);
+      if (isCurrent() && showLoading) setPluginsLoading(false);
     }
   };
 
@@ -773,6 +806,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * channel leaves the section empty instead of blocking Settings.
    */
   const loadHooks = async () => {
+    const isCurrent = beginSettingsRead('hooks');
     const showLoading = !hooksLoadedOnce.current;
     if (showLoading) {
       setHooksLoading(true);
@@ -780,6 +814,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const list = await callOpenBot<HookView[]>('hooks:list', 'listHooks');
+      if (!isCurrent()) return;
       if (list) {
         setHooks(list);
         setHooksError('');
@@ -788,9 +823,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setHooksError(t('settings.hooksLoadError'));
       }
     } catch {
-      setHooksError(t('settings.hooksLoadError'));
+      if (isCurrent()) setHooksError(t('settings.hooksLoadError'));
     } finally {
-      if (showLoading) setHooksLoading(false);
+      if (isCurrent() && showLoading) setHooksLoading(false);
     }
   };
 
@@ -800,6 +835,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * section empty instead of blocking Settings.
    */
   const loadAutoApproveRules = async () => {
+    const isCurrent = beginSettingsRead('autoApprove');
     const showLoading = !autoApproveLoadedOnce.current;
     if (showLoading) {
       setAutoApproveLoading(true);
@@ -818,6 +854,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         note?: string;
         createdAt: number;
       }>>('auto-approve:list', 'listAutoApproveRules');
+      if (!isCurrent()) return;
       if (list) {
         setAutoApproveRules(list);
         setAutoApproveError('');
@@ -826,9 +863,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setAutoApproveError(t('settings.autoApproveLoadError'));
       }
     } catch {
-      setAutoApproveError(t('settings.autoApproveLoadError'));
+      if (isCurrent()) setAutoApproveError(t('settings.autoApproveLoadError'));
     } finally {
-      if (showLoading) setAutoApproveLoading(false);
+      if (isCurrent() && showLoading) setAutoApproveLoading(false);
     }
   };
 
@@ -839,6 +876,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * the error (engines stayed null) and offered no retry.
    */
   const loadEngines = async () => {
+    const isCurrent = beginSettingsRead('engines');
     const showLoading = !enginesLoadedOnce.current;
     if (showLoading) {
       setEnginesLoading(true);
@@ -846,6 +884,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const res = await callOpenBot<DetectedEnginesView>('engines:list', 'listEngines');
+      if (!isCurrent()) return;
       if (res) {
         setEngines(res);
         setEnginesError('');
@@ -854,9 +893,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setEnginesError(t('settings.enginesLoadError'));
       }
     } catch {
-      setEnginesError(t('settings.enginesLoadError'));
+      if (isCurrent()) setEnginesError(t('settings.enginesLoadError'));
     } finally {
-      if (showLoading) setEnginesLoading(false);
+      if (isCurrent() && showLoading) setEnginesLoading(false);
     }
   };
 
@@ -1054,6 +1093,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
    * of blocking Settings.
    */
   const loadHookCommands = async () => {
+    const isCurrent = beginSettingsRead('hookCommands');
     const showLoading = !hookCommandsLoadedOnce.current;
     if (showLoading) {
       setHookCommandsLoading(true);
@@ -1061,6 +1101,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const list = await callOpenBot<HookCommandView[]>('hooks:commands-list', 'listHookCommands');
+      if (!isCurrent()) return;
       if (list) {
         setHookCommands(list);
         setHookCommandsError('');
@@ -1069,9 +1110,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setHookCommandsError(t('settings.hooksCommandLoadError'));
       }
     } catch {
-      setHookCommandsError(t('settings.hooksCommandLoadError'));
+      if (isCurrent()) setHookCommandsError(t('settings.hooksCommandLoadError'));
     } finally {
-      if (showLoading) setHookCommandsLoading(false);
+      if (isCurrent() && showLoading) setHookCommandsLoading(false);
     }
   };
 
@@ -1167,14 +1208,16 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
 
   /** v1.01 (T2): load the test-gate config (SubagentStop). */
   const loadTestGate = async () => {
+    const isCurrent = beginSettingsRead('testGate');
     try {
       const config = await callOpenBot<TestGateView>('hooks:testgate-get', 'getTestGate');
+      if (!isCurrent()) return;
       if (config) {
         setTestGate(config);
         setTestGateError('');
       }
     } catch {
-      setTestGateError(t('settings.hooksTestGateLoadError'));
+      if (isCurrent()) setTestGateError(t('settings.hooksTestGateLoadError'));
     }
   };
 
@@ -1197,6 +1240,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
 
   /** v1.01 (T2): load recent hook executions for the log view. */
   const loadHookLog = async () => {
+    const isCurrent = beginSettingsRead('hookLog');
     const showLoading = !hookLogLoadedOnce.current;
     if (showLoading) {
       setHookLogLoading(true);
@@ -1204,6 +1248,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const list = await callOpenBot<HookLogView[]>('hooks:log-list', 'listHookLog', 100);
+      if (!isCurrent()) return;
       if (list) {
         setHookLog(redactDisplayValue(list) as HookLogView[]);
         setHookLogError('');
@@ -1212,9 +1257,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setHookLogError(t('settings.hooksLogLoadError'));
       }
     } catch {
-      setHookLogError(t('settings.hooksLogLoadError'));
+      if (isCurrent()) setHookLogError(t('settings.hooksLogLoadError'));
     } finally {
-      if (showLoading) setHookLogLoading(false);
+      if (isCurrent() && showLoading) setHookLogLoading(false);
     }
   };
 
@@ -1782,9 +1827,11 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // load settings" screen can offer a retry instead of leaving the
   // loading line on screen forever after a rejected `getSettings`.
   const loadSettings = async () => {
+    const isCurrent = beginSettingsRead('settings');
     setError('');
     try {
       const s = await window.openBot.getSettings();
+      if (!isCurrent()) return;
       setData(s);
       if (s.locale) setLocale(s.locale);
       const d: typeof draft = {};
@@ -1794,7 +1841,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
       }
       setDraft(d);
     } catch (e: unknown) {
-      setError(safeErrorMessage(e, t('settings.loadError')));
+      if (isCurrent()) setError(safeErrorMessage(e, t('settings.loadError')));
     }
   };
 
@@ -1809,6 +1856,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // are named loaders now, with the same first-load pattern as the
   // other sections above.
   const loadUsage = async () => {
+    const isCurrent = beginSettingsRead('usage');
     const showLoading = !usageLoadedOnce.current;
     if (showLoading) {
       setUsageLoading(true);
@@ -1816,6 +1864,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const u = await window.openBot.getUsage();
+      if (!isCurrent()) return;
       if (u && typeof u === 'object') {
         setUsage(u as SpendStatusData);
         setUsageError('');
@@ -1824,52 +1873,62 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setUsageError(t('settings.usageLoadError'));
       }
     } catch {
-      setUsageError(t('settings.usageLoadError'));
+      if (isCurrent()) setUsageError(t('settings.usageLoadError'));
     } finally {
-      if (showLoading) setUsageLoading(false);
+      if (isCurrent() && showLoading) setUsageLoading(false);
     }
   };
 
   const loadBrowserEgress = async () => {
+    const isCurrent = beginSettingsRead('browserEgress');
     setBrowserEgressLoading(true);
     setBrowserEgressError('');
     try {
       const status = await window.openBot.getBrowserEgressStatus();
+      if (!isCurrent()) return;
       if (!status || typeof status.available !== 'boolean' || typeof status.reason !== 'string') {
         throw new Error('Invalid Browser egress status response.');
       }
       setBrowserEgressStatus(status);
     } catch {
-      setBrowserEgressStatus(null);
-      setBrowserEgressError(t('settings.browserEgressLoadError'));
+      if (isCurrent()) {
+        setBrowserEgressStatus(null);
+        setBrowserEgressError(t('settings.browserEgressLoadError'));
+      }
     } finally {
-      setBrowserEgressLoading(false);
+      if (isCurrent()) setBrowserEgressLoading(false);
     }
   };
 
   const loadVault = async () => {
+    const isCurrent = beginSettingsRead('vault');
     const showLoading = !vaultLoadedOnce.current;
     if (showLoading) {
       setVaultLoading(true);
       setVaultError('');
     }
     try {
-      setVaultSecrets(await window.openBot.listVaultSecrets());
+      const secrets = await window.openBot.listVaultSecrets();
+      if (!isCurrent()) return;
+      setVaultSecrets(secrets);
       try {
         if (typeof window.openBot.getVaultStorageStatus === 'function') {
-          setVaultStorageStatus(await window.openBot.getVaultStorageStatus());
+          const status = await window.openBot.getVaultStorageStatus();
+          if (!isCurrent()) return;
+          setVaultStorageStatus(status);
         } else {
           setVaultStorageStatus(null);
         }
       } catch {
-        setVaultStorageStatus(null);
+        if (isCurrent()) setVaultStorageStatus(null);
       }
+      if (!isCurrent()) return;
       setVaultError('');
       vaultLoadedOnce.current = true;
     } catch {
-      setVaultError(t('settings.vaultLoadError'));
+      if (isCurrent()) setVaultError(t('settings.vaultLoadError'));
     } finally {
-      if (showLoading) setVaultLoading(false);
+      if (isCurrent() && showLoading) setVaultLoading(false);
     }
   };
 
@@ -1879,6 +1938,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // that were the real state. Both are named loaders now, with the
   // same first-load pattern as the other sections above.
   const loadLimits = async () => {
+    const isCurrent = beginSettingsRead('limits');
     const showLoading = !limitsLoadedOnce.current;
     if (showLoading) {
       setLimitsLoading(true);
@@ -1886,6 +1946,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const l = await window.openBot.getSpendLimits();
+      if (!isCurrent()) return;
       if (l && typeof l === 'object') {
         setLimits(l as { dailyUsd?: number; monthlyUsd?: number });
         setLimitsError('');
@@ -1894,13 +1955,14 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setLimitsError(t('settings.limitsLoadError'));
       }
     } catch {
-      setLimitsError(t('settings.limitsLoadError'));
+      if (isCurrent()) setLimitsError(t('settings.limitsLoadError'));
     } finally {
-      if (showLoading) setLimitsLoading(false);
+      if (isCurrent() && showLoading) setLimitsLoading(false);
     }
   };
 
   const loadDream = async () => {
+    const isCurrent = beginSettingsRead('dream');
     const showLoading = !dreamLoadedOnce.current;
     if (showLoading) {
       setDreamLoading(true);
@@ -1908,6 +1970,7 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     }
     try {
       const d = await window.openBot.getDream();
+      if (!isCurrent()) return;
       if (d && typeof d === 'object') {
         setDream({ enabled: d.enabled, idleMinutes: d.idleMinutes ?? 15 });
         setDreamError('');
@@ -1916,9 +1979,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
         setDreamError(t('settings.dreamLoadError'));
       }
     } catch {
-      setDreamError(t('settings.dreamLoadError'));
+      if (isCurrent()) setDreamError(t('settings.dreamLoadError'));
     } finally {
-      if (showLoading) setDreamLoading(false);
+      if (isCurrent() && showLoading) setDreamLoading(false);
     }
   };
 
@@ -1926,27 +1989,46 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // is independent and best-effort so one missing IPC does not block the rest.
   useEffect(() => {
     const loadExtras = async () => {
+      if (!settingsMountedRef.current) return;
       await loadBrowserEgress();
+      if (!settingsMountedRef.current) return;
       await loadVault();
+      if (!settingsMountedRef.current) return;
       await loadUsage();
+      if (!settingsMountedRef.current) return;
       await loadLimits();
+      if (!settingsMountedRef.current) return;
       await loadDream();
+      if (!settingsMountedRef.current) return;
       await loadPerf();
+      if (!settingsMountedRef.current) return;
       await loadRegistry();
+      if (!settingsMountedRef.current) return;
       await loadOllama();
+      if (!settingsMountedRef.current) return;
       await loadApi();
+      if (!settingsMountedRef.current) return;
       await loadNoStorage();
+      if (!settingsMountedRef.current) return;
       await loadOnePasswordStatus();
+      if (!settingsMountedRef.current) return;
       await loadPlugins();
+      if (!settingsMountedRef.current) return;
       await loadHooks();
+      if (!settingsMountedRef.current) return;
       await loadHookCommands();
+      if (!settingsMountedRef.current) return;
       await loadTestGate();
+      if (!settingsMountedRef.current) return;
       await loadHookLog();
+      if (!settingsMountedRef.current) return;
       await loadAutoApproveRules();
+      if (!settingsMountedRef.current) return;
       await loadEngines();
+      if (!settingsMountedRef.current) return;
       await loadAuth();
     };
-    void loadExtras();
+    if (settingsMountedRef.current) void loadExtras();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1954,7 +2036,9 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   // or a custom CLI change — refresh this list without a reload.
   useEffect(() => {
     if (typeof window.openBot.onEnginesChanged !== 'function') return undefined;
-    return window.openBot.onEnginesChanged((snapshot) => setEngines(snapshot));
+    return window.openBot.onEnginesChanged((snapshot) => {
+      if (settingsMountedRef.current) setEngines(snapshot);
+    });
   }, []);
 
   const setField = (id: string, field: 'apiKey' | 'baseUrl' | 'defaultModel', value: string) => {
