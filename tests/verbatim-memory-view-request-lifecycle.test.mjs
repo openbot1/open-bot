@@ -11,7 +11,7 @@ test('Verbatim dashboard load is mounted-only and scoped to bot/wing/room filter
   for (const marker of [
     'const loadGenerationRef = useRef(0);',
     'const requestId = ++loadGenerationRef.current;',
-    'activeBotIdRef.current === id && wingRef.current === w && roomRef.current === r && loadGenerationRef.current === requestId',
+    'activeBotIdRef.current === id && loadGenerationRef.current === requestId',
     'if (isCurrent()) setLoading(false);',
   ]) assert.ok(source.includes(marker), 'missing Verbatim load guard: ' + marker);
 });
@@ -38,4 +38,8 @@ test('Verbatim delete/backfill/consolidate/dedup and export completions are moun
 test('Verbatim invalidates all outstanding requests on unmount and resets bot-specific state', () => {
   assert.match(source, /mountedRef\.current = true;\s*return \(\) => \{\s*mountedRef\.current = false;\s*loadGenerationRef\.current \+= 1;\s*searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;/);
   assert.match(source, /searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*mutationGenerationRef\.current \+= 1;\s*exportGenerationRef\.current \+= 1;\s*setSearchResult\(null\);/);
+});
+
+test('Verbatim list load uses committed filter arguments and is not invalidated by editing unapplied filter inputs', () => {
+  assert.ok(source.includes('const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;'));
 });
