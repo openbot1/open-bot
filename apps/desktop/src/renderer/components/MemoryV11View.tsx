@@ -22,7 +22,7 @@
  * botId + onSelectBot). All user-facing strings go through i18n
  * (`memoryV11.*` keys) — no hardcoded Vietnamese in this file.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import type {
   BotConfigLike,
@@ -62,9 +62,39 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
   const [notice, setNotice] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  const historyBlockIdRef = useRef(historyBlockId);
+  const diffFromRef = useRef(diffFrom);
+  const diffToRef = useRef(diffTo);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const historyGenerationRef = useRef(0);
+  const diffGenerationRef = useRef(0);
+  const rollbackGenerationRef = useRef(0);
+  const sleepGenerationRef = useRef(0);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  historyBlockIdRef.current = historyBlockId;
+  diffFromRef.current = diffFrom;
+  diffToRef.current = diffTo;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      historyGenerationRef.current += 1;
+      diffGenerationRef.current += 1;
+      rollbackGenerationRef.current += 1;
+      sleepGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setShared([]);
       setRendered([]);
       setRenderedXml('');
@@ -81,53 +111,84 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
         window.openBot.renderMemoryV11Blocks({ botId: id }),
         window.openBot.getMemoryV11SleepStatus({ botId: id }),
       ]);
+      if (!isCurrent()) return;
       setShared(sh);
       setRendered(ren.blocks);
       setRenderedXml(ren.xml);
       setSleepStatus(st);
-      if (sh.length > 0 && historyBlockId === '') {
+      if (sh.length > 0 && historyBlockIdRef.current === '') {
+        historyBlockIdRef.current = sh[0].blockId;
         setHistoryBlockId(sh[0].blockId);
       }
     } catch (err) {
-      setError(t('memoryV11.loadError'));
+      if (isCurrent()) setError(t('memoryV11.loadError'));
       void err;
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    historyGenerationRef.current += 1;
+    diffGenerationRef.current += 1;
+    rollbackGenerationRef.current += 1;
+    sleepGenerationRef.current += 1;
+    historyBlockIdRef.current = '';
+    setHistoryBlockId('');
+    setHistory([]);
+    setDiff(null);
+    setConfirmRollbackVersion(null);
+    setSleepRun(null);
+    setRunningSleep(false);
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [botId]);
+  }, [activeBot?.id]);
 
   useEffect(() => {
-    if (!historyBlockId || !activeBot) {
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockId = historyBlockId;
+    if (!targetBlockId || !targetBotId || !mountedRef.current) {
+      historyGenerationRef.current += 1;
       setHistory([]);
       return;
     }
-    window.openBot
-      .listMemoryV11History({ botId: activeBot.id, blockId: historyBlockId, limit: 20 })
-      .then(setHistory)
-      .catch(() => setHistory([]));
-  }, [historyBlockId, activeBot]);
+    const requestId = ++historyGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && historyBlockIdRef.current === targetBlockId && historyGenerationRef.current === requestId;
+    void window.openBot
+      .listMemoryV11History({ botId: targetBotId, blockId: targetBlockId, limit: 20 })
+      .then((rows) => { if (isCurrent()) setHistory(rows); })
+      .catch(() => { if (isCurrent()) setHistory([]); });
+    return () => { historyGenerationRef.current += 1; };
+  }, [historyBlockId, activeBot?.id]);
+
+  useEffect(() => {
+    diffGenerationRef.current += 1;
+    setDiff(null);
+  }, [diffFrom, diffTo]);
 
   const handleDiff = async () => {
-    if (!activeBot || !historyBlockId) return;
-    const from = Number.parseInt(diffFrom, 10);
-    const to = Number.parseInt(diffTo, 10);
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockId = historyBlockIdRef.current;
+    const targetFrom = diffFromRef.current;
+    const targetTo = diffToRef.current;
+    if (!mountedRef.current || !targetBotId || !targetBlockId) return;
+    const from = Number.parseInt(targetFrom, 10);
+    const to = Number.parseInt(targetTo, 10);
     if (!Number.isInteger(from) || !Number.isInteger(to)) return;
+    const requestId = ++diffGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && historyBlockIdRef.current === targetBlockId && diffFromRef.current === targetFrom && diffToRef.current === targetTo && diffGenerationRef.current === requestId;
     try {
       const result = await window.openBot.diffMemoryV11History({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: targetBotId,
+        blockId: targetBlockId,
         fromVersion: from,
         toVersion: to,
       });
+      if (!isCurrent()) return;
       setDiff(result);
       setError('');
     } catch {
-      setError(t('memoryV11.loadError'));
+      if (isCurrent()) setError(t('memoryV11.loadError'));
     }
   };
 
@@ -141,41 +202,51 @@ export default function MemoryV11View({ bots, botId, onSelectBot }: Props) {
       return;
     }
     setConfirmRollbackVersion(null);
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockId = historyBlockIdRef.current;
+    if (!mountedRef.current || !targetBotId || !targetBlockId) return;
+    const requestId = ++rollbackGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && historyBlockIdRef.current === targetBlockId && rollbackGenerationRef.current === requestId;
     try {
       const result = await window.openBot.rollbackMemoryV11Block({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: targetBotId,
+        blockId: targetBlockId,
         toVersion,
       });
+      if (!isCurrent()) return;
       setNotice(`v${result.fromVersion} -> v${result.newVersion}`);
       const fresh = await window.openBot.listMemoryV11History({
-        botId: activeBot.id,
-        blockId: historyBlockId,
+        botId: targetBotId,
+        blockId: targetBlockId,
         limit: 20,
       });
-      setHistory(fresh);
+      if (isCurrent()) setHistory(fresh);
     } catch {
-      setError(t('memoryV11.loadError'));
+      if (isCurrent()) setError(t('memoryV11.loadError'));
     }
   };
 
   const handleSleepRun = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++sleepGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && sleepGenerationRef.current === requestId;
     setRunningSleep(true);
     setError('');
     try {
       const report = await window.openBot.runMemoryV11Sleep({
-        botId: activeBot.id,
+        botId: targetBotId,
         dryRun: sleepDryRun,
         force: sleepForce,
       });
+      if (!isCurrent()) return;
       setSleepRun(report);
-      const st = await window.openBot.getMemoryV11SleepStatus({ botId: activeBot.id });
-      setSleepStatus(st);
+      const st = await window.openBot.getMemoryV11SleepStatus({ botId: targetBotId });
+      if (isCurrent()) setSleepStatus(st);
     } catch {
-      setError(t('memoryV11.loadError'));
+      if (isCurrent()) setError(t('memoryV11.loadError'));
     } finally {
-      setRunningSleep(false);
+      if (isCurrent()) setRunningSleep(false);
     }
   };
 
