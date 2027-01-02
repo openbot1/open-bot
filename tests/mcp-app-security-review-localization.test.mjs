@@ -33,8 +33,17 @@ test('MCP App Security Review fallback copy exists in every bundled locale', () 
 
 test('inferred security review copy is translated instead of hard-coded in the component', () => {
   assert.ok(SOURCE.includes("import { t as translate } from '../i18n';"));
-  for (const key of KEYS) {
+  const conditionalRunReasonKeys = [
+    'mcpApps.review.inferred.runReason.tool',
+    'mcpApps.review.inferred.runReason.sample',
+    'mcpApps.review.inferred.runReason.manual',
+  ];
+  for (const key of KEYS.filter((value) => !conditionalRunReasonKeys.includes(value))) {
     assert.ok(SOURCE.includes(`translate('${key}'`), `builder does not translate ${key}`);
+  }
+  assert.ok(SOURCE.includes('runReason: translate('));
+  for (const key of conditionalRunReasonKeys) {
+    assert.ok(SOURCE.includes(`'${key}'`), `builder does not select translated run reason ${key}`);
   }
   for (const literal of [
     "label: 'Call tool'",
