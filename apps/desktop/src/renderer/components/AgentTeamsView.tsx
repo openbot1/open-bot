@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentTeamV109, TeamV109Summary } from '@open-bot/core';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -73,8 +73,27 @@ export default function AgentTeamsView({ onBack }: Props) {
   const [detail, setDetail] = useState<AgentTeamV109 | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const listGenerationRef = useRef(0);
+  const detailGenerationRef = useRef(0);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  selectedIdRef.current = selectedId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      listGenerationRef.current += 1;
+      detailGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++listGenerationRef.current;
+    const isCurrent = () => mountedRef.current && listGenerationRef.current === requestId;
     setLoading(true);
     setError(null);
     try {
@@ -82,42 +101,72 @@ export default function AgentTeamsView({ onBack }: Props) {
         'agent-teams-v109:list',
         'agentTeamsV109List',
       );
+      if (!isCurrent()) return;
       const next = list ?? [];
       setTeams(next);
-      if (next.length > 0 && !next.some((s) => s.id === selectedId)) {
+      if (next.length > 0 && !next.some((s) => s.id === selectedIdRef.current)) {
+        selectedIdRef.current = next[0].id;
         setSelectedId(next[0].id);
       } else if (next.length === 0) {
+        selectedIdRef.current = null;
         setSelectedId(null);
+        detailGenerationRef.current += 1;
         setDetail(null);
+        setDetailLoading(false);
+        setDetailError(null);
       }
     } catch {
-      setError(t('teamsV109.loadError'));
+      if (isCurrent()) setError(t('teamsV109.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [selectedId, t]);
+  }, [t]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
+  const loadDetail = useCallback(async (teamId: string) => {
+    if (!mountedRef.current || selectedIdRef.current !== teamId) return;
+    const requestId = ++detailGenerationRef.current;
+    const isCurrent = () => mountedRef.current && selectedIdRef.current === teamId && detailGenerationRef.current === requestId;
+    setDetail(null);
+    setDetailError(null);
+    setDetailLoading(true);
+    try {
+      const next = await callOpenBot<AgentTeamV109>(
+        'agent-teams-v109:status',
+        'agentTeamsV109Status',
+        teamId,
+      );
+      if (!isCurrent()) return;
+      if (next) setDetail(next);
+      else setDetailError(t('teamsV109.loadError'));
+    } catch {
+      if (isCurrent()) setDetailError(t('teamsV109.loadError'));
+    } finally {
+      if (isCurrent()) setDetailLoading(false);
+    }
+  }, [t]);
+
   useEffect(() => {
     if (!selectedId) {
+      detailGenerationRef.current += 1;
       setDetail(null);
+      setDetailLoading(false);
+      setDetailError(null);
       return;
     }
-    let cancelled = false;
-    void callOpenBot<AgentTeamV109>(
-      'agent-teams-v109:status',
-      'agentTeamsV109Status',
-      selectedId,
-    ).then((d) => {
-      if (!cancelled) setDetail(d);
-    });
+    void loadDetail(selectedId);
     return () => {
-      cancelled = true;
+      detailGenerationRef.current += 1;
     };
-  }, [selectedId, teams]);
+  }, [selectedId, teams, loadDetail]);
+
+  const selectTeam = (teamId: string) => {
+    selectedIdRef.current = teamId;
+    setSelectedId(teamId);
+  };
 
   const selected = teams.find((s) => s.id === selectedId) ?? null;
   const teammateName = (id?: string): string => {
@@ -151,7 +200,7 @@ export default function AgentTeamsView({ onBack }: Props) {
           <ul>
             {teams.map((s) => (
               <li key={s.id}>
-                <button type="button" onClick={() => setSelectedId(s.id)}>
+                <button type="button" onClick={() => selectTeam(s.id)}>
                   {s.name} — {s.status} —{' '}
                   {t('teamsV109.tasksDone', { done: s.tasksDone, total: s.tasksTotal })} —{' '}
                   {t('teamsV109.lead')}: {s.leadName} — {s.unreadMessages}{' '}
@@ -170,7 +219,14 @@ export default function AgentTeamsView({ onBack }: Props) {
                 {t('teamsV109.status')}: {selected.status} —{' '}
                 {t('teamsV109.tasksDone', { done: selected.tasksDone, total: selected.tasksTotal })}
               </p>
-              {!detail ? (
+              {detailError ? (
+                <div role="alert">
+                  <p>{detailError}</p>
+                  <button type="button" onClick={() => void loadDetail(selectedId!)} disabled={detailLoading}>
+                    {t('teamsV109.refresh')}
+                  </button>
+                </div>
+              ) : detailLoading || !detail ? (
                 <p>{t('teamsV109.loading')}</p>
               ) : (
                 <div>
