@@ -34,14 +34,20 @@ test('Memory Letta recall and archival searches can run independently and are sc
   assert.match(source, /archivalGenerationRef\.current \+= 1;\s*setArchivalSearching\(false\);\s*setArchivalHits\(\[\]\);\s*setArchivalTotal\(0\);\s*\}, \[archivalQuery\]\);/);
 });
 
-test('Memory Letta block/proposal/Sleep mutations are owned by initiating bot and request', () => {
+test('Memory Letta independent block/proposal/Sleep mutations have per-key ownership', () => {
   for (const marker of [
-    'const mutationGenerationRef = useRef(0);',
-    'activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId',
+    'const mutationGenerationRef = useRef<Record<string, number>>({});',
+    'const beginMutation = (key: string, targetBotId: string) => {',
+    'const isCurrent = beginMutation(`block:save:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`block:append:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`block:delete:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`proposal:${proposal.id}`, targetBotId);',
+    "const isCurrent = beginMutation('sleep', targetBotId);",
     'if (!isCurrent()) return;',
     'if (isCurrent()) setSleepRunning(false);',
     "if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));",
   ]) assert.ok(source.includes(marker), 'missing Memory Letta mutation guard: ' + marker);
+  assert.ok(source.includes('const invalidateMutations = () => {'));
 });
 
 test('Memory Letta invalidates all operations on unmount and bot change', () => {
