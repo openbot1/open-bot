@@ -293,11 +293,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
 
   const root = resolveWithin(opts.workspaceDir, opts.path ?? '.');
   const gitignoreRules = respectGitignore ? loadGitignoreRules(opts.workspaceDir) : [];
-  // The timeout budget covers the search itself, not the setup above:
-  // on a loaded machine the gitignore load alone can eat a 1ms budget,
-  // timing out before any file is scanned (0 partial results).
-  const deadline = Date.now() + timeoutMs;
-
   const matches: SearchMatch[] = [];
   const perFileCounts: Array<{ file: string; count: number }> = [];
   let filesSearched = 0;
@@ -305,14 +300,10 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
   let timedOut = false;
   let stoppedEarly = false;
 
-  // Collect candidate files first (deterministic order), then search
-  // them until a cap or the deadline stops us.
+  // Collect candidate files first in deterministic order. The time budget
+  // below applies to reading/scanning candidate contents, not discovery.
   const candidates: Array<{ rel: string; full: string }> = [];
   const collect = (dir: string, relPrefix: string): void => {
-    if (Date.now() > deadline) {
-      timedOut = true;
-      return;
-    }
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -329,7 +320,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
           continue;
         }
         collect(path.join(dir, entry.name), rel);
-        if (timedOut) return;
       } else if (entry.isFile()) {
         if (respectGitignore && isGitignored(rel, gitignoreRules)) {
           filesSkipped++;
@@ -351,6 +341,11 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
     throw new Error(`Not a file or directory: "${opts.path ?? '.'}"`);
   }
 
+  // File discovery and gitignore processing are setup work. Start the
+  // scan budget only after candidates are collected so a tiny budget
+  // cannot expire before the first file is attempted.
+  const deadline = Date.now() + timeoutMs;
+
   for (const file of candidates) {
     if (matches.length >= maxResults) {
       stoppedEarly = true;
@@ -365,11 +360,9 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
       timedOut = true;
       break;
     }
-    // The deadline check must not fire before the first file is even
-    // attempted: with a 1ms budget the collect phase alone can eat
-    // the budget, and the search would report "timed out, 0 matches"
-    // although matches exist. The in-loop check (every 200 lines)
-    // still bounds the first file, so partial results survive.
+    // Always attempt the first readable candidate before enforcing the
+    // content-scan budget. Its per-200-line checks still bound a large
+    // first file and preserve the partial results found before expiry.
     if (Date.now() > deadline && (filesSearched > 0 || matches.length > 0)) {
       timedOut = true;
       break;
@@ -401,6 +394,11 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
     const lines = content.split('\n');
     let fileCount = 0;
     for (let i = 0; i < lines.length; i++) {
+      // Check before matching so long files with no hits are bounded too.
+      if (i % 200 === 199 && Date.now() > deadline) {
+        timedOut = true;
+        break;
+      }
       const line = lines[i] as string;
       if (!matcher(line)) continue;
       matches.push({
@@ -415,12 +413,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
       fileCount++;
       if (matches.length >= maxResults) {
         stoppedEarly = true;
-        break;
-      }
-      // Check the deadline every 200 lines so a single huge file
-      // cannot blow the time budget.
-      if (i % 200 === 199 && Date.now() > deadline) {
-        timedOut = true;
         break;
       }
     }
