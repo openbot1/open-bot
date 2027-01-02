@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useT } from '../i18n/useT';
 
 /**
@@ -27,30 +27,79 @@ interface DoctorReportView {
   durationMs: number;
 }
 
+const LIVE_REGION_STYLE: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
+
 export default function DoctorPanel() {
   const t = useT();
   const [report, setReport] = useState<DoctorReportView | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState('');
+  const requestRef = useRef(0);
+  const mountedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      requestRef.current += 1;
+    };
+  }, []);
 
   const run = async () => {
-    if (typeof window.openBot.runDoctor !== 'function') return;
+    const requestId = ++requestRef.current;
+    const isCurrent = () => mountedRef.current && requestRef.current === requestId;
+
     setRunning(true);
     setError('');
+    setReport(null);
     try {
+      if (typeof window.openBot.runDoctor !== 'function') {
+        if (isCurrent()) setError(t('doctor.error'));
+        return;
+      }
       const res = await window.openBot.runDoctor();
+      if (!isCurrent()) return;
       setReport(res);
     } catch {
+      if (!isCurrent()) return;
       setReport(null);
       setError(t('doctor.error'));
     } finally {
-      setRunning(false);
+      if (isCurrent()) setRunning(false);
     }
   };
+
+  const liveStatus = running
+    ? t('doctor.running')
+    : report
+      ? report.ok
+        ? t('doctor.verdictOk', { ok: report.summary.ok, warn: report.summary.warn })
+        : t('doctor.verdictFail', { fail: report.summary.fail, warn: report.summary.warn })
+      : '';
 
   return (
     <div data-testid="doctor-panel">
       <p className="hint">{t('doctor.intro')}</p>
+      <span
+        className="doctor-panel__live-status"
+        data-testid="doctor-live-status"
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        style={LIVE_REGION_STYLE}
+      >
+        {liveStatus}
+      </span>
       <button
         type="button"
         className="btn secondary"
@@ -60,12 +109,13 @@ export default function DoctorPanel() {
       >
         {running ? t('doctor.running') : t('doctor.run')}
       </button>
-      {error && <p className="error">{error}</p>}
+      {error && <p className="error" role="alert" aria-atomic="true" data-testid="doctor-error">{error}</p>}
       {report && (
         <div style={{ marginTop: 12 }}>
           <p
             className={report.ok ? 'hint' : 'error'}
             data-testid="doctor-verdict"
+            aria-hidden="true"
           >
             {report.ok
               ? t('doctor.verdictOk', { ok: report.summary.ok, warn: report.summary.warn })

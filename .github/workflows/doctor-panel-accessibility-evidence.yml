@@ -1,0 +1,102 @@
+name: DoctorPanel real-Electron accessibility evidence
+
+on:
+  pull_request:
+    branches: ["**"]
+    paths:
+      - "apps/desktop/src/renderer/components/DoctorPanel.tsx"
+      - "tests/doctor-panel-accessibility-lifecycle.test.mjs"
+      - "tests/doctor-panel-real-electron-accessibility.test.mjs"
+      - "tests/fixtures/doctor-panel-accessibility-harness.tsx"
+      - ".github/workflows/doctor-panel-accessibility-evidence.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: doctor-panel-accessibility-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  real-electron-accessibility:
+    name: DoctorPanel desktop/mobile screenshots and Chromium AX tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout exact pull request head
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify checkout is the exact pull request head
+        shell: bash
+        run: |
+          actual="$(git rev-parse HEAD)"
+          expected="${{ github.event.pull_request.head.sha }}"
+          echo "Checked out: $actual"
+          echo "Expected PR head: $expected"
+          test "$actual" = "$expected"
+      - name: Setup Node.js 24.24.0 / npm 11.21.3
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24.24.0"
+          cache: npm
+      - name: Verify exact Node.js and npm toolchain
+        shell: bash
+        run: |
+          test "$(node --version)" = "v24.24.0"
+          test "$(npm --version)" = "11.21.3"
+      - name: Install dependencies
+        run: npm ci
+      - name: Install Electron runtime binary
+        run: node node_modules/electron/install.js
+      - name: Install Linux Electron and display dependencies
+        run: bash .github/scripts/install-linux-test-deps.sh
+      - name: Exercise production DoctorPanel in real Electron and inspect Chromium AX
+        env:
+          UI_VISUAL_EVIDENCE: "1"
+          DOCTOR_PANEL_EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: xvfb-run -a node --test tests/doctor-panel-real-electron-accessibility.test.mjs
+      - name: Verify exact-head DoctorPanel screenshots and accessibility manifest
+        if: always()
+        env:
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          directory="artifacts/ui-acceptance/doctor-panel"
+          for file in \
+            "doctor-idle-desktop-1440x900.png" \
+            "doctor-running-desktop-1440x900.png" \
+            "doctor-success-desktop-1440x900.png" \
+            "doctor-failed-report-desktop-1440x900.png" \
+            "doctor-ipc-error-desktop-1440x900.png" \
+            "doctor-missing-handler-desktop-1440x900.png" \
+            "doctor-missing-handler-phone-390x844.png" \
+            "doctor-panel-accessibility-evidence.json"
+          do
+            test -s "$directory/$file" || {
+              echo "::error::Missing exact-head DoctorPanel evidence: $file"
+              exit 1
+            }
+          done
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const file = 'artifacts/ui-acceptance/doctor-panel/doctor-panel-accessibility-evidence.json';
+          const evidence = JSON.parse(fs.readFileSync(file, 'utf8'));
+          if (evidence.headSha !== process.env.EXPECTED_HEAD) throw new Error('DoctorPanel evidence does not match the PR head');
+          if (evidence.runtime !== 'real Electron / Chromium DevTools Protocol') throw new Error('Evidence was not captured in real Electron');
+          if (evidence.states.length !== 6 || evidence.viewports.length !== 2) throw new Error('DoctorPanel state or viewport coverage is incomplete');
+          if (evidence.states.find((state) => state.name === 'ipc-rejection').ax.alertRoleCount !== 1) throw new Error('IPC failure is not exactly one AX alert');
+          if (evidence.states.find((state) => state.name === 'missing-handler').ax.alertRoleCount !== 1) throw new Error('Missing handler is not exactly one AX alert');
+          if (evidence.states.some((state) => state.ax.statusRoleCount !== 1)) throw new Error('Persistent status region is missing from the AX tree');
+          if (evidence.states.some((state) => state.ax.statusLive !== 'polite' || state.ax.statusAtomic !== true)) throw new Error('Persistent status region lacks polite/atomic AX semantics');
+          console.log('Verified DoctorPanel real-Electron screenshots and AX evidence:', evidence.headSha);
+          NODE
+      - name: Upload DoctorPanel screenshots and accessibility evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: doctor-panel-real-electron-accessibility-evidence
+          path: artifacts/ui-acceptance/doctor-panel/*
+          if-no-files-found: error
+          retention-days: 14

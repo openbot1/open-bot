@@ -293,6 +293,11 @@ test('real Electron code block is keyboard-scrollable and exposed as a named reg
     width: 390, height: 844, deviceScaleFactor: 1, mobile: false,
   });
   await sleep(250);
+  // Viewport emulation can drop Chromium's active element. Re-establish
+  // keyboard focus through the real Tab sequence before checking forced colors.
+  await evalJs("document.querySelector('button[data-testid=before-code]')?.focus(); true");
+  await pressTab(false);
+  await waitFor("document.activeElement?.matches('pre[data-testid]') === true && document.activeElement.matches(':focus-visible')", 3_000, 'keyboard focus to survive the viewport change');
   await capture('code-block-keyboard-phone-390x844.png');
 
   // Viewport emulation and screenshot capture may blur the active node.
