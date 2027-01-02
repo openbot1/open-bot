@@ -139,6 +139,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
     };
   }, []);
   const selected = blocks.find((b) => b.id === selectedId) ?? null;
+  const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;
 
   const loadBlocks = async (id: string | null) => {
     if (!mountedRef.current || activeBotIdRef.current !== id) return;
@@ -243,35 +244,42 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
   };
 
   const create = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
     setError('');
     try {
       const created = await window.openBot.createMemoryBlock({
-        botId: activeBot.id,
+        botId: targetBotId,
         label: newLabel.trim(),
         content: newContent,
       });
+      if (!isActiveBot(targetBotId)) return;
       setBlocks((prev) => [...prev, created].sort((a, b) => a.label.localeCompare(b.label)));
       setNewLabel('');
       setNewContent('');
+      selectedIdRef.current = created.id;
       setSelectedId(created.id);
       setNotice(t('memoryBlockEditor.created'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.createError')));
+      if (isActiveBot(targetBotId)) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.createError')));
     }
   };
 
   const saveEdit = async () => {
-    if (!activeBot || !selected) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockId = selectedIdRef.current;
+    if (!mountedRef.current || !targetBotId || !selected || selected.id !== targetBlockId) return;
+    const isCurrent = () => isActiveBot(targetBotId) && selectedIdRef.current === targetBlockId;
     setError('');
     try {
       const updated = await window.openBot.updateMemoryBlock({
-        botId: activeBot.id,
-        id: selected.id,
+        botId: targetBotId,
+        id: targetBlockId,
         content: editContent,
         description: editDescription,
       });
-      setBlocks((prev) => prev.map((b) => (b.id === selected.id ? updated : b)));
+      if (!isCurrent()) return;
+      setBlocks((prev) => prev.map((b) => (b.id === targetBlockId ? updated : b)));
       // The edit is a new version: append it in-session so the
       // version list + diff show it at once, even before the
       // on-disk history is re-read.
@@ -284,43 +292,53 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setCompareB(updated.version);
       setNotice(t('memoryBlockEditor.updated'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.saveError')));
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const isCurrent = () => isActiveBot(targetBotId);
     setError('');
     try {
-      const res = await window.openBot.deleteMemoryBlock({ botId: activeBot.id, id: block.id });
+      const res = await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
+      if (!isCurrent()) return;
       if (res.deleted) {
         setBlocks((prev) => prev.filter((b) => b.id !== block.id));
-        if (selectedId === block.id) {
+        if (selectedIdRef.current === block.id) {
+          selectedIdRef.current = '';
+          historyLoadGenerationRef.current += 1;
           setSelectedId('');
           setHistory([]);
+          setHistoryLoading(false);
         }
         setNotice(t('memoryBlockEditor.deleted'));
       } else {
         setError(t('memoryBlockEditor.deleteError'));
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.deleteError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.deleteError')));
     } finally {
-      setConfirmDeleteId('');
+      if (isCurrent()) setConfirmDeleteId('');
     }
   };
 
   const restore = async (version: MemoryBlockVersionView) => {
-    if (!activeBot || !selected) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetBlockId = selectedIdRef.current;
+    if (!mountedRef.current || !targetBotId || !selected || selected.id !== targetBlockId) return;
+    const isCurrent = () => isActiveBot(targetBotId) && selectedIdRef.current === targetBlockId;
     setError('');
     try {
       const updated = await window.openBot.updateMemoryBlock({
-        botId: activeBot.id,
-        id: selected.id,
+        botId: targetBotId,
+        id: targetBlockId,
         content: version.content,
         description: version.description,
       });
-      setBlocks((prev) => prev.map((b) => (b.id === selected.id ? updated : b)));
+      if (!isCurrent()) return;
+      setBlocks((prev) => prev.map((b) => (b.id === targetBlockId ? updated : b)));
       setHistory((prev) => {
         if (prev.some((v) => v.version === updated.version)) return prev;
         return [...prev, asVersion(updated, 'restore', 'user')].sort((a, b) => a.version - b.version);
@@ -331,7 +349,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
       setCompareB(updated.version);
       setNotice(t('memoryBlockEditor.restored', { version: String(version.version) }));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.restoreError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.restoreError')));
     }
   };
 
