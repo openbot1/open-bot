@@ -17,6 +17,11 @@ test('ACP snapshot and discovery reads publish only the newest mounted response'
   assert.match(source, /mountedRef\.current && requestId === snapshotLoadGeneration\.current/);
 });
 
+test('ACP embedded snapshots follow explicit prop updates and invalidate older IPC reads', () => {
+  assert.match(source, /const \[loading, setLoading\] = useState\(snapshotProp === undefined\)/);
+  assert.match(source, /if \(snapshotProp !== undefined\) \{[\s\S]*?snapshotLoadGeneration\.current \+= 1;[\s\S]*?setSnapshot\(snapshotProp\);[\s\S]*?setLoading\(false\);[\s\S]*?setError\(null\);[\s\S]*?return;[\s\S]*?\}[^}]*void load\(\);/);
+});
+
 test('ACP per-agent history and reports ignore stale responses and unmounted views', () => {
   assert.match(source, /historyGeneration\.current\[agentId\]/);
   assert.match(source, /reportGeneration\.current\[agentId\]/);
