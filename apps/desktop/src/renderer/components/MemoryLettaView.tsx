@@ -204,7 +204,6 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     } finally {
       finish();
     }
-    }
   };
 
   const append = async (block: MemoryBlockView) => {
@@ -235,7 +234,6 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
     } finally {
       finish();
     }
-    }
   };
 
   const remove = async (block: MemoryBlockView) => {
@@ -255,7 +253,6 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     } finally {
       finish();
-    }
     }
   };
 
