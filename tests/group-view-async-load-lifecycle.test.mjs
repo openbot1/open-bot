@@ -17,7 +17,7 @@ test('GroupView list and message requests are last-request-wins for the selected
     'const requestId = ++groupsLoadGenerationRef.current;',
     'const isCurrent = () => mountedRef.current && groupsLoadGenerationRef.current === requestId;',
     'const requestId = ++messagesLoadGenerationRef.current;',
-    'if (!isCurrent()) return;\n      setMessagesLoading(true);'
+    'if (!isCurrent()) return;\n      setMessagesLoading(true);',
     'const isCurrent = () => mountedRef.current && selectedIdRef.current === groupId && messagesLoadGenerationRef.current === requestId;',
     'if (!isCurrent()) return;',
     'if (isCurrent()) setMessagesLoading(false);',
