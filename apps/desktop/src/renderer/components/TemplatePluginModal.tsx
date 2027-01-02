@@ -98,6 +98,7 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const templatesLoadGenerationRef = useRef(0);
   const actionGenerationRef = useRef<Record<string, number>>({});
   const beginAction = (key: string) => {
+    if (!mountedRef.current) return () => false;
     const requestId = (actionGenerationRef.current[key] ?? 0) + 1;
     actionGenerationRef.current[key] = requestId;
     return () => mountedRef.current && actionGenerationRef.current[key] === requestId;
