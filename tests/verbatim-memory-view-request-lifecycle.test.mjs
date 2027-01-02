@@ -43,3 +43,9 @@ test('Verbatim invalidates all outstanding requests on unmount and resets bot-sp
 test('Verbatim list load uses committed filter arguments and is not invalidated by editing unapplied filter inputs', () => {
   assert.ok(source.includes('const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;'));
 });
+
+test('Verbatim filter/list refresh invalidates pagination without letting unapplied query edits reopen pagination', () => {
+  assert.ok(source.includes('pageGenerationRef.current += 1;\n    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;'));
+  assert.match(source, /searchGenerationRef\.current \+= 1;\s*pageGenerationRef\.current \+= 1;\s*setSearching\(false\);\s*setLoadingMore\(false\);\s*\}, \[query, wing, room\]\);/);
+  assert.ok(!source.includes('setSearchResult(null);\n    setSearching(false);\n    setLoadingMore(false);\n  }, [query, wing, room]);'));
+});
