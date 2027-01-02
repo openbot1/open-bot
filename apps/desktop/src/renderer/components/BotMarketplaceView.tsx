@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type {
   BotConfigLike,
   FleetStatusView,
@@ -67,28 +67,52 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
   const [versionsByEntry, setVersionsByEntry] = useState<Record<string, MarketplaceEntryVersionView[]>>({});
   const [expandedVersionsId, setExpandedVersionsId] = useState<string | null>(null);
   const [installingCollectionId, setInstallingCollectionId] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const catalogGenerationRef = useRef(0);
+  const searchGenerationRef = useRef(0);
+  const installWorkspaceIdRef = useRef(installWorkspaceId);
+  installWorkspaceIdRef.current = installWorkspaceId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      catalogGenerationRef.current += 1;
+      searchGenerationRef.current += 1;
+    };
+  }, []);
 
   const loadCatalog = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++catalogGenerationRef.current;
+    const isCurrent = () => mountedRef.current && catalogGenerationRef.current === requestId;
     try {
       const [catalog, cols, fleet] = await Promise.all([
         callOpenBot<MarketplaceV2EntryView[]>('marketplace-v2:catalog', 'listMarketplaceV2'),
         callOpenBot<MarketplaceCollectionView[]>('marketplace-v3:collections', 'listMarketplaceCollections'),
         callOpenBot<FleetStatusView[]>('fleet:list', 'listFleet'),
       ]);
+      if (!isCurrent()) return;
       if (catalog) {
         setCategories([...new Set(catalog.map((e) => e.category))].sort());
       }
       if (cols) setCollections(cols);
       if (fleet) {
         setWorkspaces(fleet);
-        if (!installWorkspaceId && fleet.length > 0) setInstallWorkspaceId(fleet[0].workspace.id);
+        if (!installWorkspaceIdRef.current && fleet.length > 0) {
+          installWorkspaceIdRef.current = fleet[0].workspace.id;
+          setInstallWorkspaceId(fleet[0].workspace.id);
+        }
       }
     } catch {
       // Categories are best-effort; search still works without them.
     }
-  }, [installWorkspaceId]);
+  }, []);
 
   const search = useCallback(async () => {
+    if (!mountedRef.current) return;
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && searchGenerationRef.current === requestId;
     setLoading(true);
     setError(null);
     try {
@@ -97,15 +121,16 @@ export default function BotMarketplaceView({ onBack, onBotInstalled }: Props) {
         'searchMarketplaceV2',
         { query, category: category || undefined, sort },
       );
+      if (!isCurrent()) return;
       if (!results) {
         setError(t('marketplace.loadError'));
         return;
       }
       setEntries(results);
     } catch (err) {
-      setError(redactBotMarketplaceErrorMessage(err, t('marketplace.loadError')));
+      if (isCurrent()) setError(redactBotMarketplaceErrorMessage(err, t('marketplace.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [query, category, sort, t]);
 
