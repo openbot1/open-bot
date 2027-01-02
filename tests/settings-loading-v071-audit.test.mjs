@@ -234,6 +234,7 @@ test('audit (4): Automations load announcements use a persistent live region', (
 
 test('audit: the already-covered Settings loaders still follow the pattern', () => {
   const src = read(path.join(components, 'SettingsView.tsx'));
+  const authLoader = read(path.join(components, 'settingsAuthLoad.ts'));
   // Every named Settings loader except the two covered separately
   // (loadSettings top-level, loadOnePasswordStatus) must have a
   // first-load flag + LoadedOnce ref + finally.
@@ -245,9 +246,12 @@ test('audit: the already-covered Settings loaders still follow the pattern', () 
       src.includes(`const ${name}LoadedOnce = useRef(false)`),
       `SettingsView must keep the ${name}LoadedOnce ref`,
     );
+    const clearLoading = name === 'auth'
+      ? 'if (isCurrent() && showLoading) setAuthLoading(false)'
+      : `if (showLoading) set${name[0].toUpperCase()}${name.slice(1)}Loading(false)`;
     assert.ok(
-      src.includes(`if (showLoading) set${name[0].toUpperCase()}${name.slice(1)}Loading(false)`),
-      `SettingsView must clear the ${name} flag in finally`,
+      (name === 'auth' ? authLoader : src).includes(clearLoading),
+      `SettingsView must clear the ${name} flag in finally without allowing stale auth requests to commit`,
     );
   }
 });

@@ -21,6 +21,7 @@ import './SettingsView.css';
 import { setLocale } from '../i18n';
 import { useLocale, useT } from '../i18n/useT';
 import { redactDisplayValue } from './displayValueRedaction';
+import { runSettingsAuthLoad } from './settingsAuthLoad';
 import { clearStoresForNoStorage } from '../store/persistedStore';
 import SettingsTabBar from './SettingsTabBar';
 import ConfirmModal, { type PendingConfirm } from './ConfirmModal';
@@ -242,6 +243,8 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [vaultError, setVaultError] = useState('');
   const [authLoading, setAuthLoading] = useState(true);
   const authLoadedOnce = useRef(false);
+  const authRequestRef = useRef(0);
+  const authMountedRef = useRef(true);
   const [authError, setAuthError] = useState('');
   const [registryLoading, setRegistryLoading] = useState(true);
   const registryLoadedOnce = useRef(false);
@@ -343,48 +346,37 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
   const [activeTab, setActiveTab] = useState<SettingsTabId>('general');
   const [query, setQuery] = useState('');
 
+  // Invalidate identity/profile/provider reads on unmount and make the
+  // newest reload the sole owner of Settings auth state.
+  useEffect(() => {
+    authMountedRef.current = true;
+    return () => {
+      authMountedRef.current = false;
+      authRequestRef.current += 1;
+    };
+  }, []);
+
   // v0.68c: the identities list is the auth section's load signal —
-  // the profile and the OAuth provider list are optional extras, so
-  // their failures stay silent, but a missing/failed identities list
-  // now reports `authError` instead of showing "not connected" for
-  // every connector while IPC is still loading.
+  // profile and OAuth-provider failures remain optional; only the identity
+  // list failure is surfaced to the user.
   const loadAuth = async () => {
+    const requestId = ++authRequestRef.current;
+    const isCurrent = () => authMountedRef.current && authRequestRef.current === requestId;
     const showLoading = !authLoadedOnce.current;
-    if (showLoading) {
-      setAuthLoading(true);
-      setAuthError('');
-    }
-    try {
-      try {
-        const p = await callOpenBot<{ userId: string; displayName: string; createdAt: number }>('auth:profile-get', 'getLocalProfile');
-        if (p) {
-          setProfile(p);
-          setProfileName(p.displayName ?? '');
-        }
-      } catch {
-        /* ignore */
-      }
-      try {
-        const list = await callOpenBot<Array<{ providerId: string; identity: { id: string; displayName?: string; email?: string } | null }>>('auth:identities-list', 'listProviderIdentities');
-        if (list) {
-          setIdentities(list);
-          setAuthError('');
-          authLoadedOnce.current = true;
-        } else {
-          setAuthError(t('settings.authLoadError'));
-        }
-      } catch {
-        setAuthError(t('settings.authLoadError'));
-      }
-      try {
-        const supported = await callOpenBot<Array<{ id: string; label: string }>>('auth:oauth-supported', 'listOAuthProviders');
-        if (supported) setOAuthProviders(supported);
-      } catch {
-        /* ignore */
-      }
-    } finally {
-      if (showLoading) setAuthLoading(false);
-    }
+
+    await runSettingsAuthLoad({
+      callOpenBot,
+      isCurrent,
+      showLoading,
+      authLoadError: t('settings.authLoadError'),
+      setAuthLoading,
+      setAuthError,
+      setProfile,
+      setProfileName,
+      setIdentities,
+      setOAuthProviders,
+      onIdentitiesLoaded: () => { authLoadedOnce.current = true; },
+    });
   };
 
   const saveProfileName = async () => {
