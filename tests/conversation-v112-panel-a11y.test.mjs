@@ -8,8 +8,9 @@ const source = readFileSync(
 );
 
 test('conversation v1.12 loading and empty states expose polite status semantics', () => {
-  assert.ok(source.includes('role="status" aria-live="polite"'));
-  assert.ok(source.includes('role="status"><p>{t(\'convV112.empty\')}</p>'));
+  assert.ok(source.includes('role="status" aria-live="polite" aria-atomic="true"'));
+  assert.ok(source.includes("{loading ? t('convV112.loading') : ''}"));
+  assert.ok(!source.includes('role="status"><p>'), 'conditional branches must not mount or unmount live regions');
 });
 
 test('conversation v1.12 load failures are announced as alerts without wrapping the retry control', () => {
