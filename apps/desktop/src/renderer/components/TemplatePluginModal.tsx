@@ -96,6 +96,12 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const templatesLoadedOnce = useRef(false);
   const mountedRef = useRef(false);
   const templatesLoadGenerationRef = useRef(0);
+  const actionGenerationRef = useRef<Record<string, number>>({});
+  const beginAction = (key: string) => {
+    const requestId = (actionGenerationRef.current[key] ?? 0) + 1;
+    actionGenerationRef.current[key] = requestId;
+    return () => mountedRef.current && actionGenerationRef.current[key] === requestId;
+  };
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const pendingConfirmOpenerRef = useRef<HTMLElement | null>(null);
@@ -244,6 +250,9 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
     return () => {
       mountedRef.current = false;
       templatesLoadGenerationRef.current += 1;
+      for (const key of Object.keys(actionGenerationRef.current)) {
+        actionGenerationRef.current[key] = (actionGenerationRef.current[key] ?? 0) + 1;
+      }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -278,6 +287,8 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   };
 
   const saveTemplate = async () => {
+    if (!mountedRef.current) return;
+    const isCurrent = beginAction('save');
     setBusy(true);
     setMessage('');
     setError('');
@@ -304,13 +315,15 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
         },
         config: formEntrySource.trim() ? { entrySource: formEntrySource } : {},
       });
+      if (!isCurrent()) return;
       await loadTemplates();
+      if (!isCurrent()) return;
       setSelectedId(saved.id);
       setMessage(t('pluginTemplate.createOk', { name: saved.name }));
     } catch (e) {
-      setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
+      if (isCurrent()) setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -319,11 +332,13 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
+    const isCurrent = beginAction('apply');
     setBusy(true);
     setMessage('');
     setError('');
     try {
       const applied = await window.openBot.applyPluginTemplate({ id: selected.id, overwrite });
+      if (!isCurrent()) return;
       setMessage(
         applied.hasEntry
           ? t('pluginTemplate.applyOk', { name: applied.manifest.name })
@@ -331,9 +346,9 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       );
       onInstalled();
     } catch (e) {
-      setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
+      if (isCurrent()) setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
@@ -342,11 +357,13 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       setError(t('pluginTemplate.selectFirst'));
       return;
     }
+    const isCurrent = beginAction('export');
     setBusy(true);
     setMessage('');
     setError('');
     try {
       const { json } = await window.openBot.exportPluginTemplate({ id: selected.id });
+      if (!isCurrent()) return;
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       // Keep the tag name in a variable so the i18n key scan does not
@@ -360,28 +377,34 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (e) {
-      setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
+      if (isCurrent()) setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
   const importTemplateFile = async (file: File) => {
+    const isCurrent = beginAction('import');
     setBusy(true);
     setMessage('');
     setError('');
     try {
       const json = await file.text();
+      if (!isCurrent()) return;
       const imported = await window.openBot.importPluginTemplate({ json });
+      if (!isCurrent()) return;
       await loadTemplates();
+      if (!isCurrent()) return;
       setSelectedId(imported.id);
       fillForm(imported);
       setMessage(t('pluginTemplate.importOk', { name: imported.name }));
     } catch (e) {
-      setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
+      if (isCurrent()) setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
-      setBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (isCurrent()) {
+        setBusy(false);
+        if (fileInputRef.current) fileInputRef.current.value = '';
+      }
     }
   };
 
@@ -400,19 +423,22 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   };
 
   const doDeleteTemplate = async (template: PluginTemplateView) => {
+    const isCurrent = beginAction('delete');
     setBusy(true);
     setMessage('');
     setError('');
     try {
       await window.openBot.deletePluginTemplate({ id: template.id });
+      if (!isCurrent()) return;
       setSelectedId('');
       fillForm(null);
       await loadTemplates();
+      if (!isCurrent()) return;
       setMessage(t('pluginTemplate.deleteOk'));
     } catch (e) {
-      setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
+      if (isCurrent()) setError(t('common.error', { message: redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')) }));
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 
