@@ -31,7 +31,7 @@ test('disabled skill-install progress is announced in a visually hidden live reg
 test('late skill-content reads cannot overwrite a different selection or a closed panel', () => {
   assert.match(component, /const skillReadSequenceRef = useRef\(0\)/);
   assert.match(component, /const requestId = \+\+skillReadSequenceRef\.current/);
-  assert.match(component, /if \(requestId !== skillReadSequenceRef\.current\) return/);
+  assert.match(component, /return \\(\\) => \\{[\\s\\S]*?skillReadSequenceRef\\.current \\+= 1;/);
   assert.match(component, /if \(requestId === skillReadSequenceRef\.current\) \{/);
   assert.match(component, /if \(requestId === skillReadSequenceRef\.current\) setViewLoading\(false\)/);
   assert.match(component, /const closeSkillContent = \(\) => \{/);
