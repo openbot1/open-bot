@@ -26,7 +26,7 @@ test('Memory Letta recall and archival results are scoped to exact bot/query req
   assert.ok(source.includes('disabled={archivalSearching}'));
   assert.ok(source.includes('activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && recallGenerationRef.current === requestId'));
   assert.ok(source.includes('activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && archivalGenerationRef.current === requestId'));
-  assert.ok(source.includes('activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId'));
+  assert.ok(source.includes('activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && archivalGenerationRef.current === requestId'));
   assert.ok(source.includes('if (isCurrent()) setRecallHits(hits);'));
   assert.ok(source.includes('if (isCurrent()) setSearching(\'\');'));
 });
