@@ -19,7 +19,7 @@
  * Data flows over IPC `memory-v5:*` (no embeddings reach the
  * renderer).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -52,11 +52,33 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
   const [atDate, setAtDate] = useState(todayIso());
   const [biTemporalRows, setBiTemporalRows] = useState<MemoryV5BiTemporalRowView[] | null>(null);
   const [querying, setQuerying] = useState(false);
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef<string | null>(null);
+  const atDateRef = useRef(atDate);
+  const healthGenerationRef = useRef(0);
+  const consolidationGenerationRef = useRef(0);
+  const queryGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  activeBotIdRef.current = activeBot?.id ?? null;
+  atDateRef.current = atDate;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      healthGenerationRef.current += 1;
+      consolidationGenerationRef.current += 1;
+      queryGenerationRef.current += 1;
+    };
+  }, []);
 
   const loadHealth = async (id: string | null) => {
+    if (!mountedRef.current) return;
+    const requestId = ++healthGenerationRef.current;
+    const isCurrent = () => mountedRef.current && healthGenerationRef.current === requestId && activeBotIdRef.current === id;
     if (!id) {
+      if (!isCurrent()) return;
       setHealth(null);
       setContradictions([]);
       setRuns([]);
@@ -67,34 +89,44 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
     setError('');
     try {
       const res = await window.openBot.getMemoryV5Health({ botId: id });
+      if (!isCurrent()) return;
       setHealth(res.health);
       setContradictions(res.contradictionGroups);
       setRuns(res.recentConsolidationRuns);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    consolidationGenerationRef.current += 1;
+    queryGenerationRef.current += 1;
+    setConsolidating(false);
+    setQuerying(false);
+    setBiTemporalRows(null);
     void loadHealth(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
   const runConsolidation = async () => {
     if (!activeBot || consolidating) return;
+    const targetBotId = activeBot.id;
+    const requestId = ++consolidationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && consolidationGenerationRef.current === requestId;
     setConsolidating(true);
     setError('');
     setNotice('');
     try {
-      const res = await window.openBot.runMemoryV5Consolidation({ botId: activeBot.id });
+      const res = await window.openBot.runMemoryV5Consolidation({ botId: targetBotId });
+      if (!isCurrent()) return;
       setNotice(`${t('memory.v5.consolidatedOk')} ${res.healthSummary}`);
-      await loadHealth(activeBot.id);
+      await loadHealth(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v5.consolidateError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v5.consolidateError')));
     } finally {
-      setConsolidating(false);
+      if (isCurrent()) setConsolidating(false);
     }
   };
 
@@ -102,18 +134,22 @@ export default function MemoryV5View({ bots, botId, onSelectBot }: Props) {
 
   const queryBiTemporal = async () => {
     if (!activeBot || querying || !atDate) return;
+    const targetBotId = activeBot.id;
+    const targetDate = atDate;
+    const requestId = ++queryGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && atDateRef.current === targetDate && queryGenerationRef.current === requestId;
     setQuerying(true);
     setError('');
     try {
       const rows = await window.openBot.queryMemoryV5BiTemporal({
-        botId: activeBot.id,
-        at: `${atDate}T00:00:00.000Z`,
+        botId: targetBotId,
+        at: `${targetDate}T00:00:00.000Z`,
       });
-      setBiTemporalRows(rows);
+      if (isCurrent()) setBiTemporalRows(rows);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.v5.loadError')));
     } finally {
-      setQuerying(false);
+      if (isCurrent()) setQuerying(false);
     }
   };
 
