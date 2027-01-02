@@ -15,6 +15,19 @@ const READERS = [
   ['loadUsage', 'usage'],
   ['loadPerf', 'perf'],
   ['loadApi', 'api'],
+  ['loadRegistry', 'registry'],
+  ['loadOllama', 'ollama'],
+  ['loadNoStorage', 'noStorage'],
+  ['loadOnePasswordStatus', 'onePassword'],
+  ['loadPlugins', 'plugins'],
+  ['loadHooks', 'hooks'],
+  ['loadHookCommands', 'hookCommands'],
+  ['loadTestGate', 'testGate'],
+  ['loadHookLog', 'hookLog'],
+  ['loadAutoApproveRules', 'autoApprove'],
+  ['loadEngines', 'engines'],
+  ['loadLimits', 'limits'],
+  ['loadDream', 'dream'],
 ];
 
 test('Settings core section reads use independent mounted request tokens', () => {
