@@ -17,7 +17,12 @@ interface Props {
 export default function TasksToggleButton({ showTasks, runningCount, onToggle }: Props) {
   const t = useT();
   return (
-    <button className="btn secondary" data-testid="tasks-toggle" onClick={onToggle}>
+    <button
+      className="btn secondary"
+      data-testid="tasks-toggle"
+      aria-expanded={showTasks}
+      onClick={onToggle}
+    >
       {showTasks ? t('app.hideTasks') : t('app.showTasks')}
       {runningCount > 0 && (
         <span
