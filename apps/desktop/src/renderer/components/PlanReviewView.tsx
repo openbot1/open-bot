@@ -426,7 +426,7 @@ export default function PlanReviewView({
         <ul className="task-list">
           {mergedPlans.map((plan) => (
             <PlanCard
-              key={plan.projectId}
+              key={`${plan.botId}:${plan.projectId}`}
               plan={plan}
               onApprove={handleApprove}
               onReject={handleReject}
