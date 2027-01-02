@@ -94,6 +94,8 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   const [templatesLoading, setTemplatesLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const templatesLoadedOnce = useRef(false);
+  const mountedRef = useRef(false);
+  const templatesLoadGenerationRef = useRef(0);
   const [busy, setBusy] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const pendingConfirmOpenerRef = useRef<HTMLElement | null>(null);
@@ -216,25 +218,33 @@ export default function TemplatePluginModal({ onClose, onInstalled }: Props) {
   }, []);
 
   const loadTemplates = async () => {
+    const requestId = ++templatesLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && templatesLoadGenerationRef.current === requestId;
     const showLoading = !templatesLoadedOnce.current;
-    if (showLoading) {
+    if (showLoading && isCurrent()) {
       setTemplatesLoading(true);
       setLoadError('');
     }
     try {
       const list = await window.openBot.listPluginTemplates();
+      if (!isCurrent()) return;
       setTemplates(list);
       setLoadError('');
       templatesLoadedOnce.current = true;
     } catch (e) {
-      setLoadError(redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')));
+      if (isCurrent()) setLoadError(redactTemplatePluginErrorMessage(e, t('pluginTemplate.loadError')));
     } finally {
-      if (showLoading) setTemplatesLoading(false);
+      if (showLoading && isCurrent()) setTemplatesLoading(false);
     }
   };
 
   useEffect(() => {
+    mountedRef.current = true;
     void loadTemplates();
+    return () => {
+      mountedRef.current = false;
+      templatesLoadGenerationRef.current += 1;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
