@@ -300,14 +300,10 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
   let timedOut = false;
   let stoppedEarly = false;
 
-  // Collect candidate files first (deterministic order), then search
-  // them until a cap or the deadline stops us.
+  // Collect candidate files first in deterministic order. The search
+  // deadline starts only after this bounded workspace discovery phase.
   const candidates: Array<{ rel: string; full: string }> = [];
   const collect = (dir: string, relPrefix: string): void => {
-    if (Date.now() > deadline) {
-      timedOut = true;
-      return;
-    }
     let entries: fs.Dirent[];
     try {
       entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -324,7 +320,6 @@ export function searchFilesDeep(opts: SearchFilesDeepOptions): SearchFilesDeepRe
           continue;
         }
         collect(path.join(dir, entry.name), rel);
-        if (timedOut) return;
       } else if (entry.isFile()) {
         if (respectGitignore && isGitignored(rel, gitignoreRules)) {
           filesSkipped++;
