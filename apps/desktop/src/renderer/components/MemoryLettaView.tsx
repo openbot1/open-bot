@@ -21,7 +21,7 @@
  * Props follow the MemoryView pattern (bots + botId + onSelectBot).
  * Mounted inside MemoryView under the "Letta" tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -61,9 +61,35 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  const activeBotIdRef = useRef<string | null>(activeBot?.id ?? null);
+  const recallQueryRef = useRef(recallQuery);
+  const archivalQueryRef = useRef(archivalQuery);
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
+  const searchGenerationRef = useRef(0);
+  const mutationGenerationRef = useRef(0);
+  const exportGenerationRef = useRef(0);
+  activeBotIdRef.current = activeBot?.id ?? null;
+  recallQueryRef.current = recallQuery;
+  archivalQueryRef.current = archivalQuery;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+      searchGenerationRef.current += 1;
+      mutationGenerationRef.current += 1;
+      exportGenerationRef.current += 1;
+    };
+  }, []);
 
   const load = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setBlocks([]);
       setStatus(null);
       setProposals([]);
@@ -78,17 +104,29 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
         window.openBot.getMemoryLettaStatus({ botId: id }),
         window.openBot.listMemoryLettaProposals({ botId: id, status: 'pending' }),
       ]);
+      if (!isCurrent()) return;
       setBlocks(list);
       setStatus(st);
       setProposals(props);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    searchGenerationRef.current += 1;
+    mutationGenerationRef.current += 1;
+    exportGenerationRef.current += 1;
+    setRecallHits([]);
+    setArchivalHits([]);
+    setArchivalTotal(0);
+    setSearching('');
+    setSleepRunning(false);
+    setEditingId('');
+    setAppendForId('');
+    setConfirmDeleteId('');
     void load(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
@@ -106,31 +144,39 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   };
 
   const saveEdit = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const updated = await window.openBot.updateMemoryBlock({
-        botId: activeBot.id,
+        botId: targetBotId,
         id: block.id,
         content: editContent,
       });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? updated : b)));
       setEditingId('');
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     }
   };
 
   const append = async (block: MemoryBlockView) => {
-    if (!activeBot || appendText.trim() === '') return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId || appendText.trim() === '') return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
     setError('');
     try {
       const result = await window.openBot.appendMemoryLettaBlock({
-        botId: activeBot.id,
+        botId: targetBotId,
         idOrLabel: block.id,
         text: appendText.trim(),
       });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.map((b) => (b.id === block.id ? result.block : b)));
       setAppendText('');
       setAppendForId('');
@@ -139,106 +185,131 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
           ? t('memoryLetta.appendCondensed')
           : t('memoryLetta.updated'),
       );
-      void load(activeBot.id);
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     }
   };
 
   const remove = async (block: MemoryBlockView) => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
     setError('');
     try {
-      await window.openBot.deleteMemoryBlock({ botId: activeBot.id, id: block.id });
+      await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
+      if (!isCurrent()) return;
       setBlocks((prev) => prev.filter((b) => b.id !== block.id));
       setConfirmDeleteId('');
       setNotice(t('memoryLetta.updated'));
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     }
   };
 
   const searchRecall = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetQuery = recallQueryRef.current.trim();
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && recallQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
     setError('');
     setSearching('recall');
     try {
       const hits = await window.openBot.searchMemoryLettaRecall({
-        botId: activeBot.id,
-        query: recallQuery.trim(),
+        botId: targetBotId,
+        query: targetQuery,
         limit: 10,
       });
-      setRecallHits(hits);
+      if (isCurrent()) setRecallHits(hits);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
     } finally {
-      setSearching('');
+      if (isCurrent()) setSearching('');
     }
   };
 
   const searchArchival = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    const targetQuery = archivalQueryRef.current.trim();
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++searchGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && archivalQueryRef.current.trim() === targetQuery && searchGenerationRef.current === requestId;
     setError('');
     setSearching('archival');
     try {
       const result = await window.openBot.searchMemoryLettaArchival({
-        botId: activeBot.id,
-        query: archivalQuery.trim(),
+        botId: targetBotId,
+        query: targetQuery,
         limit: 10,
         offset: 0,
       });
-      setArchivalHits(result.hits);
-      setArchivalTotal(result.total);
+      if (isCurrent()) {
+        setArchivalHits(result.hits);
+        setArchivalTotal(result.total);
+      }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.loadError')));
     } finally {
-      setSearching('');
+      if (isCurrent()) setSearching('');
     }
   };
 
   const decideProposal = async (proposal: LettaProposalView, decision: 'approve' | 'reject') => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
     setError('');
     try {
       await window.openBot.decideMemoryLettaProposal({
-        botId: activeBot.id,
+        botId: targetBotId,
         proposalId: proposal.id,
         decision,
       });
+      if (!isCurrent()) return;
       setProposals((prev) => prev.filter((p) => p.id !== proposal.id));
       setNotice(t('memoryLetta.decided'));
-      void load(activeBot.id);
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     }
   };
 
   const runSleep = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++mutationGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
     setError('');
     setSleepRunning(true);
     try {
-      const report = await window.openBot.runMemoryLettaSleep({ botId: activeBot.id });
+      const report = await window.openBot.runMemoryLettaSleep({ botId: targetBotId });
+      if (!isCurrent()) return;
       setNotice(t('memoryLetta.sleepDone'));
       setStatus((prev) =>
         prev === null ? prev : { ...prev, lastSleep: report, proposalsPending: prev.proposalsPending + report.proposalsCreated },
       );
-      void load(activeBot.id);
+      void load(targetBotId);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     } finally {
-      setSleepRunning(false);
+      if (isCurrent()) setSleepRunning(false);
     }
   };
 
   const exportEntity = async () => {
-    if (!activeBot) return;
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId) return;
+    const requestId = ++exportGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && exportGenerationRef.current === requestId;
     setError('');
     try {
-      const result = await window.openBot.exportMemoryLettaEntity({ botId: activeBot.id });
-      setNotice(`${t('memoryLetta.exported')}: ${result.filePath}`);
+      const result = await window.openBot.exportMemoryLettaEntity({ botId: targetBotId });
+      if (isCurrent()) setNotice(`${t('memoryLetta.exported')}: ${result.filePath}`);
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryLetta.saveError')));
     }
   };
 
