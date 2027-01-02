@@ -12,7 +12,7 @@
  * onSelectBot). Mounted inside MemoryView under the "Knowledge graph"
  * tab.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type {
@@ -53,10 +53,14 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const mountedRef = useRef(false);
+  const loadGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
 
   const load = async (id: string | null) => {
+    const requestId = ++loadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;
     if (!id) {
       setFacts([]);
       setEntities([]);
@@ -66,7 +70,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
       setSleepConfig(null);
       setSleepRuns([]);
       setSearchHits(null);
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
       return;
     }
     setLoading(true);
@@ -80,6 +84,7 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         window.openBot.shareMemoryGraph({ botId: id, action: 'list' }),
         window.openBot.getMemoryGraphSleep({ botId: id, action: 'status' }),
       ]);
+      if (!isCurrent()) return;
       setFacts(factList);
       setEntities(entityList);
       setStats(st);
@@ -90,11 +95,19 @@ export default function GraphView({ bots, botId, onSelectBot }: Props) {
         setSleepRuns(sleep.runs ?? []);
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryGraph.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryGraph.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      loadGenerationRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     void load(botId);
