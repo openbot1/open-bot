@@ -11,7 +11,9 @@ test('Memory Timeline only applies the newest mounted bot load', () => {
   for (const marker of [
     'const loadGenerationRef = useRef(0);',
     'const requestId = ++loadGenerationRef.current;',
-    'const isCurrent = () => mountedRef.current && loadGenerationRef.current === requestId;',
+    'const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && loadGenerationRef.current === requestId;',
+    'if (!mountedRef.current || activeBotIdRef.current !== id) return;',
+    'activeBotIdRef.current = activeBot?.id ?? null;',
     'if (!isCurrent()) return;',
     'if (isCurrent()) setEvents(buildTimelineEvents({ entries, blocks, versionsByBlock, runs }));',
     "if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memory.timeline.loadError')));",
