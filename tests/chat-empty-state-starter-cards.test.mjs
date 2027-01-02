@@ -30,11 +30,8 @@ test('starter prompt cards preserve their original insert-and-focus behavior', (
   for (const key of ['Plan', 'Review', 'Summarize']) {
     assert.ok(component.includes(`onInputChange(t('workspace.starterPrompt${key}'))`));
   }
-  assert.equal(
-    (component.match(/requestAnimationFrame\(\(\) => textareaRef\.current\?\.focus\(\)\)/g) || []).length >= 3,
-    true,
-    'each card returns keyboard focus to the composer after inserting its prompt',
-  );
+  const focusHandlers = [...component.matchAll(/onClick=\{\(\) => \{ onInputChange\(t\('workspace\.starterPrompt(?:Plan|Review|Summarize)'\)\); textareaRef\.current\?\.focus\(\); \}\}/g)];
+  assert.equal(focusHandlers.length, 3, 'each card inserts its prompt and immediately restores focus to the composer');
 });
 
 function contrastRatio(foreground, background) {
