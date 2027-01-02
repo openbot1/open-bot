@@ -27,7 +27,7 @@
  * the version + diff UI works even when the on-disk history is
  * empty or the IPC is not there yet.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useT } from '../i18n/useT';
 import { redactMemoryErrorMessage } from './memoryErrorRedaction';
 import type { BotConfigLike, MemoryBlockView } from '../types';
@@ -120,12 +120,32 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [compareA, setCompareA] = useState<number | null>(null);
   const [compareB, setCompareB] = useState<number | null>(null);
+  const mountedRef = useRef(false);
+  const activeBotIdRef = useRef<string | null>(null);
+  const selectedIdRef = useRef(selectedId);
+  const blocksLoadGenerationRef = useRef(0);
+  const historyLoadGenerationRef = useRef(0);
 
   const activeBot = bots.find((b) => b.id === botId) ?? bots[0] ?? null;
+  activeBotIdRef.current = activeBot?.id ?? null;
+  selectedIdRef.current = selectedId;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      blocksLoadGenerationRef.current += 1;
+      historyLoadGenerationRef.current += 1;
+    };
+  }, []);
   const selected = blocks.find((b) => b.id === selectedId) ?? null;
 
   const loadBlocks = async (id: string | null) => {
+    if (!mountedRef.current || activeBotIdRef.current !== id) return;
+    const requestId = ++blocksLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === id && blocksLoadGenerationRef.current === requestId;
     if (!id) {
+      if (!isCurrent()) return;
       setBlocks([]);
       setLoading(false);
       return;
@@ -134,21 +154,35 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
     setError('');
     try {
       const list = await window.openBot.listMemoryBlocks({ botId: id, includeDetached: true });
+      if (!isCurrent()) return;
       setBlocks(list);
-      if (selectedId === '' && list.length > 0) setSelectedId(list[0]!.id);
+      if (selectedIdRef.current === '' || !list.some((block) => block.id === selectedIdRef.current)) {
+        const nextId = list[0]?.id ?? '';
+        selectedIdRef.current = nextId;
+        setSelectedId(nextId);
+      }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.loadError')));
+      if (isCurrent()) setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.loadError')));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   useEffect(() => {
+    historyLoadGenerationRef.current += 1;
+    selectedIdRef.current = '';
+    setSelectedId('');
+    setHistory([]);
+    setHistoryLoading(false);
     void loadBlocks(activeBot?.id ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBot?.id]);
 
   const loadHistory = async (block: MemoryBlockView) => {
+    const targetBotId = activeBotIdRef.current;
+    if (!mountedRef.current || !targetBotId || selectedIdRef.current !== block.id) return;
+    const requestId = ++historyLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && selectedIdRef.current === block.id && historyLoadGenerationRef.current === requestId;
     setHistoryLoading(true);
     setHistory([]);
     setCompareA(null);
@@ -157,6 +191,7 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
     setEditDescription(block.description);
     setConfirmDeleteId('');
     if (!provider.available()) {
+      if (!isCurrent()) return;
       setHistoryAvailable(false);
       setHistory([asVersion(block, 'current', 'user')]);
       setHistoryLoading(false);
@@ -164,7 +199,8 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
     }
     setHistoryAvailable(true);
     try {
-      const rows = await provider.getHistory(activeBot!.id, block.id);
+      const rows = await provider.getHistory(targetBotId, block.id);
+      if (!isCurrent()) return;
       // The on-disk history may not include the live version yet
       // (it is written on update, and the live block may be newer
       // than the last snapshot) — always show the live version on
@@ -180,10 +216,12 @@ export default function MemoryBlocksEditor({ bots, botId, onSelectBot, historyPr
         setCompareB(merged[merged.length - 1]!.version);
       }
     } catch (e) {
-      setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.historyError')));
-      setHistory([asVersion(block, 'current', 'user')]);
+      if (isCurrent()) {
+        setError(redactMemoryErrorMessage(e, t('memoryBlockEditor.historyError')));
+        setHistory([asVersion(block, 'current', 'user')]);
+      }
     } finally {
-      setHistoryLoading(false);
+      if (isCurrent()) setHistoryLoading(false);
     }
   };
 
