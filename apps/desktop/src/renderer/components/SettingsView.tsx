@@ -363,6 +363,8 @@ export default function SettingsView({ onBack, botId = null, onOpenConnectedApps
     };
   }, []);
 
+  // Keep one generation per section: refreshing Vault must not invalidate an
+  // independent Engines or Usage read, while unmount invalidates every section.
   const beginSettingsRead = (key: string): (() => boolean) => {
     const requestId = (settingsReadGenerationRef.current[key] ?? 0) + 1;
     settingsReadGenerationRef.current[key] = requestId;
