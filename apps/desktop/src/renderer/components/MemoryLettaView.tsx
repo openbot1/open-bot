@@ -69,11 +69,21 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const loadGenerationRef = useRef(0);
   const recallGenerationRef = useRef(0);
   const archivalGenerationRef = useRef(0);
-  const mutationGenerationRef = useRef(0);
+  const mutationGenerationRef = useRef<Record<string, number>>({});
   const exportGenerationRef = useRef(0);
   activeBotIdRef.current = activeBot?.id ?? null;
   recallQueryRef.current = recallQuery;
   archivalQueryRef.current = archivalQuery;
+  const beginMutation = (key: string, targetBotId: string) => {
+    const requestId = (mutationGenerationRef.current[key] ?? 0) + 1;
+    mutationGenerationRef.current[key] = requestId;
+    return () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current[key] === requestId;
+  };
+  const invalidateMutations = () => {
+    for (const key of Object.keys(mutationGenerationRef.current)) {
+      mutationGenerationRef.current[key] = (mutationGenerationRef.current[key] ?? 0) + 1;
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -82,7 +92,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
       loadGenerationRef.current += 1;
       recallGenerationRef.current += 1;
       archivalGenerationRef.current += 1;
-      mutationGenerationRef.current += 1;
+      invalidateMutations();
       exportGenerationRef.current += 1;
     };
   }, []);
@@ -121,7 +131,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   useEffect(() => {
     recallGenerationRef.current += 1;
     archivalGenerationRef.current += 1;
-    mutationGenerationRef.current += 1;
+    invalidateMutations();
     exportGenerationRef.current += 1;
     setRecallHits([]);
     setArchivalHits([]);
@@ -177,8 +187,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const saveEdit = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation(`block:save:${block.id}`, targetBotId);
     setError('');
     try {
       const updated = await window.openBot.updateMemoryBlock({
@@ -198,8 +207,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const append = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId || appendText.trim() === '') return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation(`block:append:${block.id}`, targetBotId);
     setError('');
     try {
       const result = await window.openBot.appendMemoryLettaBlock({
@@ -225,8 +233,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const remove = async (block: MemoryBlockView) => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation(`block:delete:${block.id}`, targetBotId);
     setError('');
     try {
       await window.openBot.deleteMemoryBlock({ botId: targetBotId, id: block.id });
@@ -290,8 +297,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const decideProposal = async (proposal: LettaProposalView, decision: 'approve' | 'reject') => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation(`proposal:${proposal.id}`, targetBotId);
     setError('');
     try {
       await window.openBot.decideMemoryLettaProposal({
@@ -311,8 +317,7 @@ export default function MemoryLettaView({ bots, botId, onSelectBot }: Props) {
   const runSleep = async () => {
     const targetBotId = activeBotIdRef.current;
     if (!mountedRef.current || !targetBotId) return;
-    const requestId = ++mutationGenerationRef.current;
-    const isCurrent = () => mountedRef.current && activeBotIdRef.current === targetBotId && mutationGenerationRef.current === requestId;
+    const isCurrent = beginMutation('sleep', targetBotId);
     setError('');
     setSleepRunning(true);
     try {
