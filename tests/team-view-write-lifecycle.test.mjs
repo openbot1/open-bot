@@ -27,6 +27,14 @@ test('Workspace and service-account create/delete writes are guarded after unmou
   ]) assert.ok(source.includes(marker), 'missing Team auxiliary action guard: ' + marker);
 });
 
+test('Invalid member input cannot leak the serialized Team mutation lock', () => {
+  const start = source.indexOf('const addMember = async () => {');
+  const end = source.indexOf('const doRemoveMember', start);
+  const body = source.slice(start, end);
+  assert.ok(body.indexOf('if (!USER_ID_RE.test(userId))') < body.indexOf('if (!beginTeamMutation()) return;'));
+  assert.ok(body.indexOf("if (!name)") < body.indexOf('if (!beginTeamMutation()) return;'));
+});
+
 test('Team write generations are invalidated on unmount', () => {
   assert.match(source, /actionMountedRef\.current = true;\s*return \(\) => \{\s*actionMountedRef\.current = false;\s*teamMutationInFlightRef\.current = false;\s*for \(const key of Object\.keys\(actionGenerationRef\.current\)\)/);
 });
