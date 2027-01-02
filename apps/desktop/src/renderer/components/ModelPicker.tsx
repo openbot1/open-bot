@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ProviderRailEntryView, ProviderRailView } from '../types';
 import { useT } from '../i18n/useT';
 
@@ -64,11 +64,33 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   // recent update for the selected provider (cache + TTL, background refresh).
   const [refreshingModels, setRefreshingModels] = useState(false);
   const [refreshInfo, setRefreshInfo] = useState<{ updatedAt: number | null; lastError?: string } | null>(null);
+  const mountedRef = useRef(false);
+  const railLoadGenerationRef = useRef(0);
+  const refreshStatusGenerationRef = useRef(0);
+  const modelRefreshGenerationRef = useRef(0);
+  const providerIdRef = useRef(value.providerId);
+  providerIdRef.current = value.providerId;
+  const disabledKey = JSON.stringify(disabledProviders ?? null);
+  const disabledKeyRef = useRef(disabledKey);
+  disabledKeyRef.current = disabledKey;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      railLoadGenerationRef.current += 1;
+      refreshStatusGenerationRef.current += 1;
+      modelRefreshGenerationRef.current += 1;
+    };
+  }, []);
 
   const loadRefreshStatus = async (providerId: string) => {
-    if (typeof window.openBot.getModelRefreshStatus !== 'function') return;
+    if (!mountedRef.current || providerIdRef.current !== providerId || typeof window.openBot.getModelRefreshStatus !== 'function') return;
+    const requestId = ++refreshStatusGenerationRef.current;
+    const isCurrent = () => mountedRef.current && providerIdRef.current === providerId && refreshStatusGenerationRef.current === requestId;
     try {
       const statuses = await window.openBot.getModelRefreshStatus({ providerIds: [providerId] });
+      if (!isCurrent()) return;
       const status = statuses.find((s) => s.providerId === providerId);
       if (status) setRefreshInfo({ updatedAt: status.updatedAt, lastError: status.lastError });
     } catch {
@@ -77,39 +99,52 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
   };
 
   const refreshModels = async () => {
-    if (typeof window.openBot.refreshModels !== 'function') return;
+    const targetProviderId = value.providerId;
+    if (!mountedRef.current || typeof window.openBot.refreshModels !== 'function') return;
+    const requestId = ++modelRefreshGenerationRef.current;
+    const isCurrent = () => mountedRef.current && providerIdRef.current === targetProviderId && modelRefreshGenerationRef.current === requestId;
     setRefreshingModels(true);
     try {
-      const status = await window.openBot.refreshModels({ providerId: value.providerId });
+      const status = await window.openBot.refreshModels({ providerId: targetProviderId });
+      if (!isCurrent()) return;
       setRefreshInfo({ updatedAt: status.updatedAt, lastError: status.lastError });
       setError('');
       await loadRail();
     } catch {
-      setError(t('modelPicker.refreshError'));
+      if (isCurrent()) setError(t('modelPicker.refreshError'));
     } finally {
-      setRefreshingModels(false);
+      if (isCurrent()) setRefreshingModels(false);
     }
   };
   // Serialised per-bot filter: the rail reloads when the bot's disabled
   // sources (or its current provider) change.
-  const disabledKey = JSON.stringify(disabledProviders ?? null);
 
   const loadRail = async () => {
+    if (!mountedRef.current) return;
+    const targetProviderId = value.providerId;
+    const targetDisabledKey = disabledKey;
+    const requestId = ++railLoadGenerationRef.current;
+    const isCurrent = () => mountedRef.current && providerIdRef.current === targetProviderId && disabledKeyRef.current === targetDisabledKey && railLoadGenerationRef.current === requestId;
     try {
       const res = await window.openBot.listModelRail(
         disabledProviders !== undefined
-          ? { disabledProviders, currentProviderId: value.providerId }
+          ? { disabledProviders, currentProviderId: targetProviderId }
           : undefined,
       );
+      if (!isCurrent()) return;
       setRail(res);
       setError('');
     } catch {
+      if (!isCurrent()) return;
       setRail(null);
       setError(t('modelPicker.loadError'));
     }
   };
 
   useEffect(() => {
+    modelRefreshGenerationRef.current += 1;
+    setRefreshingModels(false);
+    setRefreshInfo(null);
     void loadRail();
     void loadRefreshStatus(value.providerId);
     // Live refresh: a Re-detect / toggle / custom CLI change in
@@ -126,15 +161,15 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
    * no longer depends on Settings for a refresh.
    */
   const redetect = async () => {
-    if (typeof window.openBot.redetectEngines !== 'function') return;
+    if (!mountedRef.current || typeof window.openBot.redetectEngines !== 'function') return;
     setRedetecting(true);
     try {
       await window.openBot.redetectEngines();
-      await loadRail();
+      if (mountedRef.current) await loadRail();
     } catch {
-      setError(t('modelPicker.loadError'));
+      if (mountedRef.current) setError(t('modelPicker.loadError'));
     } finally {
-      setRedetecting(false);
+      if (mountedRef.current) setRedetecting(false);
     }
   };
 
@@ -188,11 +223,11 @@ export default function ModelPicker({ value, onSelect, onOpenEngines, onToggleEn
     setToggling(kind);
     try {
       await onToggleEngine(kind, !(entry.enabled ?? false));
-      await loadRail();
+      if (mountedRef.current) await loadRail();
     } catch {
-      setError(t('modelPicker.loadError'));
+      if (mountedRef.current) setError(t('modelPicker.loadError'));
     } finally {
-      setToggling('');
+      if (mountedRef.current) setToggling('');
     }
   };
 
