@@ -96,6 +96,9 @@ export default function McpAppsView({ onBack }: Props) {
       refreshRequestIdRef.current += 1;
       setApps(next);
       setLoading(false);
+      // A pushed catalog snapshot may represent changed app content. Require
+      // a fresh security confirmation before any previously approved app runs.
+      setApprovedId(null);
       setSelectedId((current) =>
         current !== null && next.some((a) => a.id === current) ? current : null,
       );
@@ -107,6 +110,9 @@ export default function McpAppsView({ onBack }: Props) {
       setSelected(null);
       return;
     }
+    // Do not keep rendering the previous app's iframe while a new detail
+    // request is pending; its security review belongs to the old selection.
+    setSelected(null);
     let cancelled = false;
     (async () => {
       try {
