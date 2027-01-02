@@ -9,7 +9,7 @@
  * `mcp-tasks:cancel` IPC plus the `mcp-tasks:changed` push. Polls
  * every 5s while any task is active.
  */
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { McpTaskStatusView, McpTaskViewLike } from '../types';
 import { useT } from '../i18n/useT';
 import { redactToolEventValue } from './toolEventRedaction';
@@ -56,28 +56,45 @@ export default function McpTasksMonitorPanel({ onBack }: Props) {
   const [status, setStatus] = useState<McpTaskStatusView | 'all'>('all');
   const [query, setQuery] = useState('');
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const mountedRef = useRef(false);
+  const refreshGeneration = useRef(0);
 
   const refresh = useCallback(async () => {
+    const requestId = ++refreshGeneration.current;
+    const isCurrent = () => mountedRef.current && refreshGeneration.current === requestId;
     if (typeof window.openBot.listMcpTasks !== 'function') {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
       return;
     }
+    setError('');
     try {
-      setTasks(await window.openBot.listMcpTasks());
+      const next = await window.openBot.listMcpTasks();
+      if (isCurrent()) setTasks(next);
     } catch {
-      setError(t('mcpMonitor.loadError'));
+      if (isCurrent()) setError(t('mcpMonitor.loadError'));
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   }, [t]);
 
   useEffect(() => {
+    mountedRef.current = true;
     void refresh();
+    return () => {
+      mountedRef.current = false;
+      refreshGeneration.current += 1;
+    };
   }, [refresh]);
 
   useEffect(() => {
     if (typeof window.openBot.onMcpTasksChanged !== 'function') return undefined;
-    return window.openBot.onMcpTasksChanged((next) => setTasks(next));
+    return window.openBot.onMcpTasksChanged((next) => {
+      // Push snapshots are authoritative over every list read already in flight.
+      refreshGeneration.current += 1;
+      setTasks(next);
+      setError('');
+      setLoading(false);
+    });
   }, []);
 
   useEffect(() => {
