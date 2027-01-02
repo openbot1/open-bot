@@ -17,14 +17,21 @@ test('Memory Blocks dashboard load is mounted-only and last-request-wins', () =>
   ]) assert.ok(source.includes(marker), 'missing Memory Blocks load guard: ' + marker);
 });
 
-test('Memory Blocks mutations bind state changes and reloads to the initiating bot/action', () => {
+test('Memory Blocks independent operations have per-key completion ownership', () => {
   for (const marker of [
-    'const mutationGenerationRef = useRef(0);',
+    'const mutationGenerationRef = useRef<Record<string, number>>({});',
     'const isActiveBot = (targetBotId: string) => mountedRef.current && activeBotIdRef.current === targetBotId;',
-    'const isCurrent = () => isActiveBot(targetBotId) && mutationGenerationRef.current === requestId;',
-    'if (!isCurrent()) return;',
+    'const beginMutation = (key: string, targetBotId: string) => {',
+    "const isCurrent = beginMutation('create', targetBotId);",
+    'const isCurrent = beginMutation(`edit:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`delete:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`attach:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`share:${block.id}`, targetBotId);',
+    'const isCurrent = beginMutation(`readonly:${block.id}`, targetBotId);',
+    "const isCurrent = beginMutation('export', targetBotId);",
+    "const isCurrent = beginMutation('import', targetBotId);",
+    "const isCurrent = beginMutation('consolidate', targetBotId);",
     'void load(targetBotId);',
-    'if (isCurrent()) setConfirmDeleteId(\'\');',
   ]) assert.ok(source.includes(marker), 'missing Memory Blocks action guard: ' + marker);
 });
 
